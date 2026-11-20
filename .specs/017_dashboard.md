@@ -125,7 +125,7 @@ the feed the feed layer is not offered, and a page that does not use the new con
 
 UMAP cannot place a new point without refitting, so `services/map_explorer.project_points` puts a point at the
 similarity-weighted mean map position of its `k` (default 5, 1..20) nearest library papers whose cosine similarity is at
-least `min_sim` (default `semantic.MIN_SIM`, 0.62, tuned for the default model; the parameter overrides it). No neighbour
+least `min_sim`. Default: derived from the library's vectors (`services.map_explorer.default_floor`: the 99th percentile of the cosine similarity between random pairs of library papers, so it suits any embedding model); `MAP_OVERLAY_MIN_SIM` or the `min_sim` parameter overrides it. No neighbour
 above the floor: the point is not placed (and counted). Positions are an approximation and the UI and docs say so.
 
 The library vectors and the layout's per-paper positions are joined once per (layout, store generation, update)

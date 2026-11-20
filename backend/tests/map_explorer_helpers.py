@@ -142,6 +142,9 @@ from services.auth import get_current_user, set_request_user
 
 @pytest.fixture
 def world(monkeypatch, tmp_path):
+    # The synthetic topics are tight clusters, so a floor derived from the vectors would be very high:
+    # these tests pin the floor through the documented override (test_map_explorer_floor.py tests the default).
+    monkeypatch.setenv("MAP_OVERLAY_MIN_SIM", "0.62")
     saved = dict(tm._cache)
     monkeypatch.setenv("TOPIC_MAP_DIR", str(tmp_path / "map"))
     monkeypatch.setenv("PAPER_FEED", "true")

@@ -20,18 +20,17 @@ from services.auth import get_current_user
 router = APIRouter(prefix="/stats/topic-map/overlay", tags=["stats"], dependencies=[Depends(get_current_user)])
 
 
-def _floor(min_sim: float | None) -> float:
-    if min_sim is not None:
-        return float(min_sim)
-    from services.library_search import semantic
-    return float(semantic.MIN_SIM)
+def _floor(min_sim: float | None) -> float | None:
+    """The caller's floor, or None: the service then derives one from the library's vectors
+    (services.map_explorer.default_floor)."""
+    return None if min_sim is None else float(min_sim)
 
 
 @router.get("/feed", dependencies=[Depends(require_enabled)])
 def overlay_feed(
     days: int = Query(mx.DAYS_DEFAULT, ge=1, le=mx.DAYS_MAX, description="candidates published in the last N days"),
     k: int = Query(mx.K_DEFAULT, ge=1, le=mx.K_MAX, description="library neighbours a position is averaged over"),
-    min_sim: float | None = Query(None, ge=0.0, le=1.0, description="cosine floor for a neighbour (default: the search floor)"),
+    min_sim: float | None = Query(None, ge=0.0, le=1.0, description="cosine floor for a neighbour (default: derived from the library's vectors)"),
     min_score: float = Query(0.0, ge=0.0, le=1.0, description="digest score floor; needs a ranked digest, else ignored"),
     user: str = Depends(get_current_user),
 ) -> dict:

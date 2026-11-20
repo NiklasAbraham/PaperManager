@@ -39,6 +39,41 @@ MAX_CANDIDATES = 5000        # newest first; the rest is reported as ``truncated
 CHUNK = 512                  # overlay points per matrix product
 MIN_OVERLAP = 0.9            # share of layout papers (and of store papers) both sides must have in common
 WEIGHT_FLOOR = 1e-6
+FLOOR_SAMPLE = 1000          # library vectors sampled to find the model's "unrelated" similarity level
+FLOOR_PERCENTILE = 99.0      # a neighbour must beat this share of random pairs to count
+_floor_cache: dict[tuple, float] = {}
+
+
+def default_floor(X: np.ndarray) -> float:
+    """Cosine floor for a neighbour, derived from the vectors themselves so it suits any embedding model.
+
+    ``MAP_OVERLAY_MIN_SIM`` overrides it. Otherwise it is the 99th percentile of the similarity between
+    random pairs of library papers: a neighbour that does not beat 99 % of unrelated pairs is not a
+    neighbour. (A fixed number would not do: the similarity of related and unrelated papers differs a lot
+    between models.)"""
+    import os
+    env = os.environ.get("MAP_OVERLAY_MIN_SIM", "").strip()
+    if env:
+        try:
+            return min(1.0, max(0.0, float(env)))
+        except ValueError:
+            pass
+    key = (id(X), X.shape)
+    hit = _floor_cache.get(key)
+    if hit is not None:
+        return hit
+    n = X.shape[0]
+    if n < 20:
+        return 0.0
+    rng = np.random.default_rng(0)
+    idx = rng.choice(n, size=min(n, FLOOR_SAMPLE), replace=False)
+    S = X[idx] @ X[idx].T
+    off = S[~np.eye(len(idx), dtype=bool)]
+    val = round(float(np.percentile(off, FLOOR_PERCENTILE)), 3)
+    if len(_floor_cache) > 4:
+        _floor_cache.clear()
+    _floor_cache[key] = val
+    return val
 
 
 class Projection(NamedTuple):
@@ -238,7 +273,7 @@ def _r4(v: float) -> float:
 # --------------------------------------------------------------------------- query star
 
 
-def place_query(driver, vector: np.ndarray, k: int = K_DEFAULT, min_sim: float = 0.0, top: int = TOP_DEFAULT) -> dict:
+def place_query(driver, vector: np.ndarray, k: int = K_DEFAULT, min_sim: float | None = None, top: int = TOP_DEFAULT) -> dict:
     """Position and nearest library papers of one embedded text; ``vector`` is a unit vector of the
     library's model. Returns the body of POST /stats/topic-map/overlay/query (without ``mode``)."""
     ctx, why = get_context(driver)
@@ -247,6 +282,8 @@ def place_query(driver, vector: np.ndarray, k: int = K_DEFAULT, min_sim: float =
     if int(np.shape(vector)[-1]) != int(ctx.X.shape[1]):
         return _not_ready("unavailable", "the embedding model does not match the library index")
     allowed = allowed_mask(ctx, driver)
+    if min_sim is None:
+        min_sim = default_floor(ctx.X)
     pr = project_points(vector, ctx.X, ctx.xy, allowed, k=k, min_sim=min_sim, keep=top)
     neigh = []
     for j, s in zip(pr.top_idx[0, :top], pr.top_sim[0, :top]):
@@ -282,7 +319,7 @@ def _digest_scores(driver, store, user: str, days: int) -> tuple[dict[str, float
     return {it["id"]: it["score"] for it in d["items"] if it.get("score") is not None}, d["mode"], None
 
 
-def feed_overlay(driver, user: str, days: int = DAYS_DEFAULT, k: int = K_DEFAULT, min_sim: float = 0.0,
+def feed_overlay(driver, user: str, days: int = DAYS_DEFAULT, k: int = K_DEFAULT, min_sim: float | None = None,
                  min_score: float = 0.0, now: datetime | None = None) -> dict:
     """Stored feed candidates of the last ``days`` days at their projected map positions (see module doc).
     Candidates the user dismissed or disliked are left out. The caller has checked that the feed is on."""
@@ -326,6 +363,8 @@ def feed_overlay(driver, user: str, days: int = DAYS_DEFAULT, k: int = K_DEFAULT
 
     allowed = allowed_mask(ctx, driver)
     Q = M[rows] if rows else np.zeros((0, ctx.X.shape[1]), dtype=np.float32)
+    if min_sim is None:
+        min_sim = default_floor(ctx.X)
     pr = project_points(Q, ctx.X, ctx.xy, allowed, k=k, min_sim=min_sim, keep=1)
     index = ss._visible_index(driver) if rows else None
     points = []
