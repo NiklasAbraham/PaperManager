@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TopicMapData } from "./api";
 import { SpatialGrid, placeLabels, rgba, type LabelBox } from "./helpers";
 import { pointColors, type ColorMode, type YearRange } from "./mapSettings";
+import type { FeedPoint } from "./explorerApi";
+import { extendPath, isClickGesture, rectPolygon, selectInPolygon, type Pt } from "./lasso";
+import FeedCard from "./FeedCard";
+import { ACCENT, diamondPath, feedColors, groupByColor, nearestMarker, starVertices, type MapOverlay } from "./overlay";
 
 /** Imperative handle for the full page: zoom buttons and the PNG export painter. */
 export interface TopicMapApi {
@@ -47,7 +51,21 @@ interface Props {
   /** Show +/- zoom buttons next to "Reset zoom". */
   zoomButtons?: boolean;
   apiRef?: { current: TopicMapApi | null };
+  /** Explorer: feed candidates (hollow diamonds) and pasted ideas (stars) drawn above the dots. */
+  overlay?: MapOverlay | null;
+  /** Explorer select tool: drag draws a lasso or a box instead of panning, and clicks do not open papers. */
+  selectTool?: SelectTool;
+  /** Ids of the selected library papers and feed candidates (highlighted). */
+  selected?: ReadonlySet<string> | null;
+  /** A lasso or box was closed (`click`: it was a plain click on one dot or marker). `additive`: shift was held. */
+  onSelect?: (hit: { papers: string[]; feed: string[]; click: boolean }, additive: boolean) => void;
+  /** Feed candidates already added to the library in this session (their card says so). */
+  addedFeed?: ReadonlySet<string>;
+  /** "Add to library" on a feed card; the card shows the result. */
+  onAddFeed?: (f: FeedPoint) => Promise<void>;
 }
+
+export type SelectTool = "off" | "lasso" | "box";
 
 const PAD_X = 20, PAD_Y = 18, MUTED_INK = "#9ca3af", MAX_ZOOM = 8, CELL = 16, HIT_RADIUS = 8;
 
@@ -61,11 +79,16 @@ interface Engine {
   grid: SpatialGrid | null; gridIds: number[];
   hover: number; raf: number;
   drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null;
+  /** Select tool gesture in progress: a free-hand path (lasso) or two corners (box). */
+  lasso: { tool: "lasso" | "box"; pts: Pt[]; shift: boolean } | null;
+  /** Screen positions of the overlay markers (feed candidates) and of the ideas. */
+  fx: Float32Array; fy: Float32Array; ix: Float32Array; iy: Float32Array;
 }
 
 function newEngine(): Engine {
   return { w: 0, h: 0, dpr: 1, k: 1, tx: 0, ty: 0, sx: new Float32Array(0), sy: new Float32Array(0),
-    base: null, baseDirty: true, blob: null, sprites: new Map(), grid: null, gridIds: [], hover: -1, raf: 0, drag: null };
+    base: null, baseDirty: true, blob: null, sprites: new Map(), grid: null, gridIds: [], hover: -1, raf: 0, drag: null,
+    lasso: null, fx: new Float32Array(0), fy: new Float32Array(0), ix: new Float32Array(0), iy: new Float32Array(0) };
 }
 
 /** Soft round brush (alpha only) that the project density is accumulated with. */
@@ -105,11 +128,14 @@ function tint(g: CanvasRenderingContext2D, w: number, h: number, color: string) 
 }
 
 const NO_PROJECTS: string[] = [];
+const NO_FEED: FeedPoint[] = [];
+const NO_IDEAS: MapOverlay["ideas"] = [];
 
 export default function TopicMap({
   data, activeProjectId = null, interactive = true, onOpenPaper, className = "", insetTop, insetBottom, pad, fit = false,
   colorMode = "cluster", checkedProjects, dotSize = 1, dotOpacity = 1, showLabels = true, labelSize = 11,
   refsVisible, highlightIds = null, yearRange = null, zoomButtons = false, apiRef,
+  overlay = null, selectTool = "off", selected = null, onSelect, addedFeed, onAddFeed,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -118,6 +144,10 @@ export default function TopicMap({
   const [zoomed, setZoomed] = useState(false);
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [feedHover, setFeedHover] = useState<{ i: number; x: number; y: number } | null>(null);
+  const feedTimer = useRef<number | undefined>(undefined);
+  const feedHoverRef = useRef(-1);
+  const selecting = selectTool !== "off";
 
   // Library papers last so they sit on top of the faint references.
   const model = useMemo(() => {
@@ -140,6 +170,13 @@ export default function TopicMap({
     return { pts, colors, groups: [...groups.values()], hasRefs, box };
   }, [data, colorMode, checkedProjects, highlightIds, yearRange]);
 
+  const feed = overlay?.feed ?? NO_FEED;
+  const ideas = overlay?.ideas ?? NO_IDEAS;
+  const feedModel = useMemo(() => {
+    const colors = feedColors(feed, model.pts, model.colors, colorMode);
+    return { colors, groups: groupByColor(colors) };
+  }, [feed, model, colorMode]);
+
   const activeKey = (checkedProjects ?? (activeProjectId ? [activeProjectId] : NO_PROJECTS)).join(",");
   const activeIdx = useMemo(
     () => activeKey.split(",").filter(Boolean).map((id) => data.projects.findIndex((p) => p.id === id)).filter((i) => i >= 0),
@@ -149,9 +186,11 @@ export default function TopicMap({
   // Everything drawn is derived from `eng` + the props below; `draw` is the only writer of the canvas.
   const padX = pad ?? PAD_X, padY = pad ?? PAD_Y;
   const top = insetTop ?? padY, bottom = insetBottom ?? padY;
-  const latest = useRef({ model, activeIdx, refsOn, data, insetTop: top, insetBottom: bottom, padX, fit, dotSize, dotOpacity, showLabels, labelSize });
+  const latest = useRef({ model, activeIdx, refsOn, data, insetTop: top, insetBottom: bottom, padX, fit, dotSize, dotOpacity, showLabels, labelSize,
+    feed, feedModel, ideas, selected, selectTool, highlightIds });
   useEffect(() => {
-    latest.current = { model, activeIdx, refsOn, data, insetTop: top, insetBottom: bottom, padX, fit, dotSize, dotOpacity, showLabels, labelSize };
+    latest.current = { model, activeIdx, refsOn, data, insetTop: top, insetBottom: bottom, padX, fit, dotSize, dotOpacity, showLabels, labelSize,
+      feed, feedModel, ideas, selected, selectTool, highlightIds };
   });
 
   /** Unit-square coordinates -> unzoomed card pixels (stretched, or aspect-preserving fit of the bounding box, centred). */
@@ -165,6 +204,21 @@ export default function TopicMap({
     if (kx > 2 * ky) kx = 2 * ky; else if (ky > 2 * kx) ky = 2 * kx;
     return { x: px + (aw - bw * kx) / 2 + (x - x0) * kx, y: pt + (ah - bh * ky) / 2 + (y - y0) * ky };
   }, [eng]);
+
+  /** Screen positions of the feed markers and ideas (they follow the view like the dots; cheap, so never cached). */
+  const projectOverlay = useCallback(() => {
+    const { feed: f, ideas: ids } = latest.current;
+    if (eng.fx.length !== f.length) { eng.fx = new Float32Array(f.length); eng.fy = new Float32Array(f.length); }
+    for (let i = 0; i < f.length; i++) {
+      const q = place(f[i].x, f[i].y);
+      eng.fx[i] = q.x * eng.k + eng.tx; eng.fy[i] = q.y * eng.k + eng.ty;
+    }
+    if (eng.ix.length !== ids.length) { eng.ix = new Float32Array(ids.length); eng.iy = new Float32Array(ids.length); }
+    for (let i = 0; i < ids.length; i++) {
+      const q = place(ids[i].x, ids[i].y);
+      eng.ix[i] = q.x * eng.k + eng.tx; eng.iy[i] = q.y * eng.k + eng.ty;
+    }
+  }, [eng, place]);
 
   const project = useCallback(() => {
     const { pts } = latest.current.model;
@@ -247,16 +301,18 @@ export default function TopicMap({
 
   /** The whole scene in logical px. `live` = the on-screen canvas (cached dot layer, hover ring); not live = export. */
   const paint = useCallback((g: CanvasRenderingContext2D, live: boolean) => {
-    const { model: m, activeIdx: act, data: d, dotOpacity: op, showLabels: labelsOn, labelSize: ls } = latest.current;
+    const { model: m, activeIdx: act, data: d, dotOpacity: op, showLabels: labelsOn, labelSize: ls,
+      feed: fd, feedModel: fm, ideas: ide, selected: sel } = latest.current;
     if (eng.baseDirty) { project(); if (live) drawBase(); }
     if (!live) project();
+    projectOverlay();
     for (const canvas of blobsFor()) {
       g.save();
       g.filter = "blur(3px)";
       g.drawImage(canvas, 0, 0, eng.w, eng.h);
       g.restore();
     }
-    const fade = act.length ? 0.15 : 1;
+    const fade = act.length ? 0.15 : sel && sel.size ? 0.4 : 1;
     if (live) {
       if (eng.base) { g.globalAlpha = fade; g.drawImage(eng.base, 0, 0, eng.w, eng.h); g.globalAlpha = 1; }
     } else {
@@ -277,6 +333,67 @@ export default function TopicMap({
         g.lineWidth = 1; g.strokeStyle = "#fff"; g.stroke();
       }
     }
+    // Selected library papers: the dot again at full strength with a violet ring.
+    if (sel && sel.size) {
+      for (let i = 0; i < m.pts.length; i++) {
+        const p = m.pts[i];
+        if (p.r || !sel.has(p.id)) continue;
+        const x = eng.sx[i], y = eng.sy[i];
+        if (x < -6 || x > eng.w + 6 || y < -6 || y > eng.h + 6) continue;
+        g.beginPath(); g.arc(x, y, r.lib + 2.6, 0, 6.2832);
+        g.lineWidth = 1.7; g.strokeStyle = ACCENT; g.stroke();
+        g.beginPath(); g.arc(x, y, r.lib + 0.6, 0, 6.2832);
+        g.globalAlpha = op; g.fillStyle = m.colors[i]; g.fill(); g.globalAlpha = 1;
+      }
+    }
+    // Feed candidates: hollow diamonds (a ring in the colour of the nearest library paper's dot).
+    if (fd.length) {
+      const dr = Math.max(3.4, r.lib * 1.35);
+      for (const grp of fm.groups) {
+        g.beginPath();
+        for (const i of grp.idx) {
+          const x = eng.fx[i], y = eng.fy[i];
+          if (x > -8 && x < eng.w + 8 && y > -8 && y < eng.h + 8) diamondPath(g, x, y, dr);
+        }
+        g.fillStyle = rgba(grp.color, 0.16 * op); g.fill();
+        g.lineWidth = 1.5; g.strokeStyle = rgba(grp.color, 0.95); g.stroke();
+      }
+      if (sel && sel.size) {
+        g.beginPath();
+        for (let i = 0; i < fd.length; i++) if (sel.has(fd[i].id)) diamondPath(g, eng.fx[i], eng.fy[i], dr + 2.6);
+        g.lineWidth = 1.8; g.strokeStyle = ACCENT; g.stroke();
+      }
+      if (live && feedHoverRef.current >= 0 && feedHoverRef.current < fd.length) {
+        const i = feedHoverRef.current;
+        g.beginPath(); diamondPath(g, eng.fx[i], eng.fy[i], dr + 2);
+        g.fillStyle = "rgba(255,255,255,0.95)"; g.fill(); g.lineWidth = 1.8; g.strokeStyle = fm.colors[i]; g.stroke();
+      }
+    }
+    // Pasted ideas: lines to the nearest library papers, then the star.
+    ide.forEach((idea, n) => {
+      if (!idea.placed) return;
+      const sx = eng.ix[n], sy = eng.iy[n];
+      g.lineWidth = 1; g.strokeStyle = rgba(ACCENT, 0.5);
+      g.beginPath();
+      for (const nb of idea.neighbours) {
+        const q = place(nb.x, nb.y);
+        g.moveTo(sx, sy); g.lineTo(q.x * eng.k + eng.tx, q.y * eng.k + eng.ty);
+      }
+      g.stroke();
+      g.lineWidth = 1.5; g.strokeStyle = ACCENT;
+      for (const nb of idea.neighbours) {
+        const q = place(nb.x, nb.y);
+        g.beginPath(); g.arc(q.x * eng.k + eng.tx, q.y * eng.k + eng.ty, r.lib + 2.2, 0, 6.2832); g.stroke();
+      }
+      const R = 10;
+      g.beginPath();
+      starVertices(sx, sy, R).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.fillStyle = ACCENT; g.fill(); g.lineJoin = "round"; g.lineWidth = 1.8; g.strokeStyle = "#fff"; g.stroke();
+      g.font = "600 11px system-ui, 'Segoe UI', Roboto, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+      g.lineWidth = 3.5; g.strokeStyle = "rgba(255,255,255,0.92)"; g.strokeText(idea.label, sx + R + 4, sy);
+      g.fillStyle = ACCENT; g.fillText(idea.label, sx + R + 4, sy);
+    });
     if (live && eng.hover >= 0) {
       const i = eng.hover;
       g.beginPath(); g.arc(eng.sx[i], eng.sy[i], (m.pts[i].r ? r.ref : r.lib) + 3.2, 0, 6.2832);
@@ -284,6 +401,16 @@ export default function TopicMap({
       g.lineWidth = 1.6; g.strokeStyle = m.colors[i]; g.stroke();
       g.beginPath(); g.arc(eng.sx[i], eng.sy[i], (m.pts[i].r ? r.ref : r.lib) + 0.6, 0, 6.2832);
       g.fillStyle = m.colors[i]; g.fill();
+    }
+    if (live && eng.lasso) {
+      const poly = eng.lasso.tool === "box" && eng.lasso.pts.length >= 2
+        ? rectPolygon(eng.lasso.pts[0], eng.lasso.pts[eng.lasso.pts.length - 1]) : eng.lasso.pts;
+      if (poly.length > 1) {
+        g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        if (poly.length > 2) g.closePath();
+        g.fillStyle = rgba(ACCENT, 0.08); g.fill();
+        g.setLineDash([5, 4]); g.lineWidth = 1.5; g.strokeStyle = ACCENT; g.stroke(); g.setLineDash([]);
+      }
     }
     if (!labelsOn) return;
     // Cluster labels: text with a white halo, biggest first, an overlapping one is skipped.
@@ -305,7 +432,7 @@ export default function TopicMap({
       g.strokeStyle = "rgba(255,255,255,0.92)"; g.strokeText(l.text, l.x, l.y);
       g.fillStyle = l.muted ? MUTED_INK : "#1f2937"; g.fillText(l.text, l.x, l.y);
     }
-  }, [eng, project, drawBase, paintDots, blobsFor, dotR, place, highlightIds]);
+  }, [eng, project, projectOverlay, drawBase, paintDots, blobsFor, dotR, place, highlightIds]);
 
   const compose = useCallback(() => {
     const cv = canvasRef.current;
@@ -345,7 +472,7 @@ export default function TopicMap({
 
   // Data, references toggle or highlighted project changed.
   useEffect(() => { invalidateBase(); }, [model, refsOn, top, bottom, padX, fit, dotSize, dotOpacity, invalidateBase]);
-  useEffect(() => { schedule(); }, [activeIdx, showLabels, labelSize, schedule]);
+  useEffect(() => { schedule(); }, [activeIdx, showLabels, labelSize, feed, feedModel, ideas, selected, schedule]);
 
   const gridFor = () => {
     if (eng.grid) return eng.grid;
@@ -372,9 +499,35 @@ export default function TopicMap({
     setHover((h) => (i < 0 ? (h ? null : h) : { i, x, y }));
   };
 
+  const hitFeed = (x: number, y: number) => {
+    const f = latest.current.feed;
+    return f.length ? nearestMarker(eng.fx, eng.fy, x, y, HIT_RADIUS) : -1;
+  };
+
+  const cancelFeedHide = () => { window.clearTimeout(feedTimer.current); feedTimer.current = undefined; };
+  /** Hides the feed card after a short grace, so the pointer can travel from the marker to the card's buttons. */
+  const hideFeedSoon = () => {
+    if (feedTimer.current !== undefined || feedHoverRef.current < 0) return;
+    feedTimer.current = window.setTimeout(() => {
+      feedTimer.current = undefined; feedHoverRef.current = -1; setFeedHover(null); schedule();
+    }, 350);
+  };
+  const setFeedHoverIdx = (i: number, x = 0, y = 0) => {
+    cancelFeedHide();
+    if (i !== feedHoverRef.current) { feedHoverRef.current = i; schedule(); }
+    setFeedHover({ i, x, y });
+  };
+
   const onPointerMove = (e: React.PointerEvent) => {
     if (!interactive) return;
     const { x, y } = local(e);
+    if (eng.lasso) {
+      const l = eng.lasso;
+      l.pts = l.tool === "box" ? [l.pts[0], [x, y]] : extendPath(l.pts, [x, y]);
+      schedule();
+      return;
+    }
+    if (selecting) return;
     if (eng.drag) {
       const dx = x - eng.drag.x, dy = y - eng.drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) eng.drag.moved = true;
@@ -382,6 +535,9 @@ export default function TopicMap({
       return;
     }
     if (e.pointerType === "touch") return;
+    const f = hitFeed(x, y);
+    if (f >= 0) { setHoverIdx(-1, 0, 0); setFeedHoverIdx(f, eng.fx[f], eng.fy[f]); return; }
+    hideFeedSoon();
     setHoverIdx(hit(x, y), x, y);
   };
 
@@ -395,19 +551,62 @@ export default function TopicMap({
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (interactive && selecting && e.button === 0) {          // the select tool takes every pointer, touch included
+      const { x, y } = local(e);
+      eng.lasso = { tool: selectTool === "box" ? "box" : "lasso", pts: [[x, y]], shift: e.shiftKey };
+      setHoverIdx(-1, 0, 0); cancelFeedHide(); feedHoverRef.current = -1; setFeedHover(null);
+      canvasRef.current?.setPointerCapture?.(e.pointerId);
+      schedule();
+      return;
+    }
     if (!interactive || e.button !== 0 || e.pointerType === "touch") return;
     const { x, y } = local(e);
     eng.drag = { x, y, tx: eng.tx, ty: eng.ty, moved: false };
     canvasRef.current?.setPointerCapture?.(e.pointerId);
   };
 
-  const onPointerUp = () => { window.setTimeout(() => { eng.drag = null; }, 0); };
+  /** Closes the lasso or box: the dots inside it (not references, not dimmed by the title highlight) and the feed markers inside. */
+  const finishLasso = (e: React.PointerEvent) => {
+    const l = eng.lasso;
+    eng.lasso = null;
+    schedule();
+    if (!l) return;
+    const { x, y } = local(e);
+    const poly = l.tool === "box" ? rectPolygon(l.pts[0], l.pts[l.pts.length - 1]) : l.pts;
+    const additive = l.shift || e.shiftKey;
+    const cur = latest.current;
+    if (isClickGesture(poly)) {                                  // a click: the one dot or marker under the pointer
+      const fi = hitFeed(x, y);
+      if (fi >= 0) { onSelect?.({ papers: [], feed: [cur.feed[fi].id], click: true }, additive); return; }
+      const i = hit(x, y);
+      if (i >= 0 && !cur.model.pts[i].r) { onSelect?.({ papers: [cur.model.pts[i].id], feed: [], click: true }, additive); return; }
+      onSelect?.({ papers: [], feed: [], click: true }, additive);   // empty space: clears unless shift
+      return;
+    }
+    const lib: number[] = [];
+    cur.model.pts.forEach((p, i) => { if (!p.r && !(cur.highlightIds && !cur.highlightIds.has(p.id))) lib.push(i); });
+    const papers = selectInPolygon(eng.sx, eng.sy, poly, lib).map((i) => cur.model.pts[i].id);
+    const feedIds = selectInPolygon(eng.fx, eng.fy, poly).map((i) => cur.feed[i].id);
+    onSelect?.({ papers, feed: feedIds, click: false }, additive);
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (eng.lasso) { finishLasso(e); return; }
+    window.setTimeout(() => { eng.drag = null; }, 0);
+  };
+  const onPointerCancel = () => { eng.lasso = null; schedule(); window.setTimeout(() => { eng.drag = null; }, 0); };
 
   const onClick = (e: React.MouseEvent) => {
-
-    if (!interactive || eng.drag?.moved) return;
+    if (!interactive || eng.drag?.moved || selecting) return;
     const { x, y } = local(e);
     const touch = (e.nativeEvent as PointerEvent).pointerType === "touch";
+    const fi = hitFeed(x, y);
+    if (fi >= 0) {                                               // a feed candidate: click opens its page, a first tap shows the card
+      if (touch && feedHoverRef.current !== fi) { setFeedHoverIdx(fi, eng.fx[fi], eng.fy[fi]); return; }
+      const url = latest.current.feed[fi].u;
+      if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
     const i = !touch && eng.hover >= 0 ? eng.hover : hit(x, y);   // the dot under the pointer is the one the tooltip shows
     if (i < 0) return;
     if (touch && eng.hover !== i) { setHoverIdx(i, x, y); return; }   // first tap shows the tooltip
@@ -436,6 +635,13 @@ export default function TopicMap({
     return () => cv.removeEventListener("wheel", onWheel);
   }, [eng, interactive, invalidateBase]);
 
+  // Esc stops a lasso that is being drawn (the page clears the selection itself); the card timer is cleared on unmount.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && eng.lasso) { eng.lasso = null; schedule(); } };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); window.clearTimeout(feedTimer.current); };
+  }, [eng, schedule]);
+
   const reset = () => { setView(1, 0, 0); };
 
   /** Zoom about the centre of the card (the +/- buttons). */
@@ -462,14 +668,15 @@ export default function TopicMap({
 
   return (
     <div ref={wrapRef} className={`select-none ${className || "relative h-full w-full"}`}
-      onPointerLeave={() => { if (!eng.drag) setHoverIdx(-1, 0, 0); }}>
+      onPointerLeave={() => { if (!eng.drag) { setHoverIdx(-1, 0, 0); hideFeedSoon(); } }}>
       <canvas
         ref={canvasRef}
         role="img"
         aria-label="Map of all papers by topic"
         className="absolute inset-0 w-full h-full"
-        style={{ touchAction: "pan-y", cursor: hover ? "pointer" : zoomed ? "grab" : "default" }}
-        onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        style={{ touchAction: selecting ? "none" : "pan-y",
+                 cursor: selecting ? "crosshair" : hover || feedHover ? "pointer" : zoomed ? "grab" : "default" }}
+        onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         onClick={onClick}
       />
       {interactive && (model.hasRefs || zoomed || zoomButtons) && (
@@ -510,6 +717,12 @@ export default function TopicMap({
           </p>
           {projNames.length > 0 && <p className="text-[11px] text-ink-3">in {projNames.join(", ")}</p>}
         </div>
+      )}
+      {interactive && !selecting && feedHover && feed[feedHover.i] && (
+        <FeedCard point={feed[feedHover.i]} added={!!addedFeed?.has(feed[feedHover.i].id)} onAdd={onAddFeed}
+          onPointerEnter={cancelFeedHide} onPointerLeave={hideFeedSoon}
+          style={{ top: Math.max(4, Math.min(size.h - 150, feedHover.y - 6)),
+                   ...(feedHover.x > size.w * 0.55 ? { right: size.w - feedHover.x + 8 } : { left: feedHover.x + 8 }) }} />
       )}
     </div>
   );

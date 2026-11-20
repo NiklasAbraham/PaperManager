@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import TopicMap, { type TopicMapApi } from "../components/dashboard/TopicMap";
+import TopicMap, { type SelectTool, type TopicMapApi } from "../components/dashboard/TopicMap";
 import { useTopicMapData } from "../components/dashboard/useTopicMapData";
+import { useFeedEnabled, useFeedOverlay } from "../components/dashboard/useExplorer";
+import { EXPLORER_DEFAULTS, explorerToParams, isDefaultExplorer, mergeParams, parseExplorer, type ExplorerSettings } from "../components/dashboard/explorerSettings";
+import { addFeedCandidate, placeIdea } from "../components/dashboard/explorerApi";
+import { FeedLayerSection, IdeaSection } from "../components/dashboard/ExplorerPanels";
+import SelectionPanel from "../components/dashboard/SelectionPanel";
+import { chatAttachments, selectedPapers } from "../components/dashboard/selection";
+import { clickSelection, mergeSelection } from "../components/dashboard/lasso";
+import { ACCENT, ideaFromPlacement, nextIdeaLabel, type Idea, type MapOverlay } from "../components/dashboard/overlay";
 import { canCopyImage, copyPng, downloadPng, type ExportOptions } from "../components/dashboard/mapExport";
 import {
   COLOR_MODES, DEFAULTS, LIMITS, filterPoints, isDefault, legendFor, matchingIds, parseSettings, settingsToParams, yearExtent,
@@ -54,7 +62,9 @@ export default function TopicMapPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const settings = useMemo(() => parseSettings(params), [params]);
-  const set = (patch: Partial<MapSettings>) => setParams(settingsToParams({ ...settings, ...patch }), { replace: true });
+  const explorer = useMemo(() => parseExplorer(params), [params]);
+  const set = (patch: Partial<MapSettings>) => setParams(mergeParams(settingsToParams({ ...settings, ...patch }), explorerToParams(explorer)), { replace: true });
+  const setExplorer = (patch: Partial<ExplorerSettings>) => setParams(mergeParams(settingsToParams(settings), explorerToParams({ ...explorer, ...patch })), { replace: true });
 
   const { map, status, reclustering } = useTopicMapData(settings.clusters);
   const apiRef = useRef<TopicMapApi | null>(null);
@@ -76,6 +86,56 @@ export default function TopicMapPage() {
     return () => clearTimeout(t);
   });
 
+  // Explorer: the feed layer (only when the instance has the feed on), ideas, the select tool and its selection.
+  // Ideas and the selection live in component state only: never in the URL, never stored.
+  const feedEnabled = useFeedEnabled();
+  const feedOn = feedEnabled && explorer.feed;
+  const [daysLocal, setDaysLocal] = useState(explorer.feedDays);
+  const [minLocal, setMinLocal] = useState(explorer.feedMin);
+  useEffect(() => {
+    if (daysLocal === explorer.feedDays && minLocal === explorer.feedMin) return;
+    const t = setTimeout(() => setExplorer({ feedDays: daysLocal, feedMin: minLocal }), 400);
+    return () => clearTimeout(t);
+  });
+  const feedLayer = useFeedOverlay(feedOn, explorer.feedDays, explorer.feedMin);
+  const [ideas, setIdeas] = useState<Idea[]>([]);
+  const ideaSeq = useRef(0);
+  const [selectTool, setSelectTool] = useState<SelectTool>("off");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [addedFeed, setAddedFeed] = useState<ReadonlySet<string>>(new Set());
+  const feedPoints = useMemo(() => (feedOn && feedLayer.data ? feedLayer.data.points : []), [feedOn, feedLayer.data]);
+  const overlay = useMemo<MapOverlay | null>(() => (feedPoints.length || ideas.length ? { feed: feedPoints, ideas } : null), [feedPoints, ideas]);
+
+  const onSelect = (hit: { papers: string[]; feed: string[]; click: boolean }, additive: boolean) =>
+    setSelected((cur) => {
+      if (hit.click) {
+        const id = hit.papers[0] ?? hit.feed[0];
+        return id ? clickSelection(cur, id, additive) : additive ? cur : new Set<string>();
+      }
+      return mergeSelection(cur, [...hit.papers, ...hit.feed], additive);
+    });
+  const clearSelection = () => setSelected(new Set());
+  useEffect(() => {      // Esc clears the selection (not while typing in a field)
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "Escape" || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) return;
+      setSelected((cur) => (cur.size ? new Set() : cur));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const addFeed = async (f: { id: string }) => {
+    await addFeedCandidate(f.id);
+    setAddedFeed((cur) => new Set(cur).add(f.id));
+  };
+  const placeIdeaText = async (text: string): Promise<string | null> => {
+    const p = await placeIdea(text);
+    if (p.state === "building") return "The map is being recomputed. Try again in a minute.";
+    if (p.state === "unavailable") return p.reason ? `Not available: ${p.reason}.` : "Not available right now.";
+    setIdeas((l) => [...l, ideaFromPlacement(p, `idea-${++ideaSeq.current}`, nextIdeaLabel(l), text)]);
+    return null;
+  };
+
   const extent = useMemo(() => yearExtent(map?.points ?? []), [map]);
   const checked = useMemo(
     () => settings.projects.filter((id) => map?.projects.some((p) => p.id === id)),
@@ -85,6 +145,9 @@ export default function TopicMapPage() {
   const matches = useMemo(() => matchingIds(shownPoints, settings.q), [shownPoints, settings.q]);
   const legend = useMemo(() => (view ? legendFor(settings.color, view, { projects: checked }, extent) : null), [view, settings.color, checked, extent]);
   const lib = shownPoints.filter((p) => !p.r).length;
+  const selPapers = useMemo(() => selectedPapers(shownPoints, selected), [shownPoints, selected]);
+  const selFeed = useMemo(() => feedPoints.filter((f) => selected.has(f.id)), [feedPoints, selected]);
+  const hasSelection = selPapers.length + selFeed.length > 0;
 
   const autoK = map ? Math.min(LIMITS.clusters[1], Math.max(LIMITS.clusters[0], map.clusters.filter((c) => !c.muted).length || map.clusters.length)) : 6;
   const kShown = kLocal ?? autoK;
@@ -96,7 +159,8 @@ export default function TopicMapPage() {
     const api = apiRef.current;
     if (!api) return null;
     const { w, h } = api.size();
-    return { paint: (g) => api.paintView(g), width: w, height: h, scale, legend };
+    const note = [feedPoints.length ? "\u25C7 feed candidate" : "", ideas.some((i) => i.placed) ? "\u2605 idea" : ""].filter(Boolean).join("  ");
+    return { paint: (g) => api.paintView(g), width: w, height: h, scale, legend, note: note || undefined };
   };
   const run = async (what: "png2" | "png4" | "copy") => {
     const o = exportOpts(what === "png4" ? 4 : 2);
@@ -116,7 +180,8 @@ export default function TopicMapPage() {
     <div className="space-y-5 text-sm">
       <div className="flex items-center justify-between max-lg:justify-end">
         <h2 className="hidden lg:block text-sm font-semibold text-ink">Settings</h2>
-      <button type="button" disabled={isDefault(settings) && kLocal === null && qLocal === ""} onClick={() => { setKLocal(null); setQLocal(""); setParams(settingsToParams(DEFAULTS), { replace: true }); }}
+      <button type="button" disabled={isDefault(settings) && isDefaultExplorer(explorer) && kLocal === null && qLocal === ""}
+        onClick={() => { setKLocal(null); setQLocal(""); setDaysLocal(EXPLORER_DEFAULTS.feedDays); setMinLocal(EXPLORER_DEFAULTS.feedMin); setParams(settingsToParams(DEFAULTS), { replace: true }); }}
         className="h-7 px-2.5 text-xs border border-line text-ink-2 rounded-lg hover:border-accent-border hover:text-accent disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink-2">
         Reset
       </button>
@@ -199,6 +264,15 @@ export default function TopicMapPage() {
         {matches && <p className="text-[11px] text-ink-3">{fmt(matches.size)} match{matches.size === 1 ? "" : "es"}</p>}
       </section>
 
+      <div className="space-y-5 border-t border-line-s pt-4" aria-label="Explore">
+        {feedEnabled && (
+          <FeedLayerSection settings={explorer} days={daysLocal} minScore={minLocal} state={feedLayer}
+            onToggle={(on) => setExplorer({ feed: on })} onDays={setDaysLocal} onMinScore={setMinLocal} />
+        )}
+        <IdeaSection ideas={ideas} onPlace={placeIdeaText} onRemove={(key) => setIdeas((l) => l.filter((i) => i.key !== key))}
+          onOpenPaper={(id) => navigate(`/paper/${id}`)} />
+      </div>
+
     </div>
   );
 
@@ -213,6 +287,16 @@ export default function TopicMapPage() {
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {note && <span role="status" className={`text-xs ${note.ok ? "text-ink-3" : "text-coral"}`}>{note.text}</span>}
+          <div className="flex items-center gap-1.5" role="group" aria-label="Select tool">
+            <button type="button" className={`${btn} ${selectTool !== "off" ? "!bg-accent-lo !border-accent-border !text-accent" : ""}`} aria-pressed={selectTool !== "off"}
+              disabled={!view} onClick={() => setSelectTool((t) => (t === "off" ? "lasso" : "off"))} title="Draw around papers to select them (Esc clears)">
+              Select
+            </button>
+            {selectTool !== "off" && (["lasso", "box"] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={selectTool === t} onClick={() => setSelectTool(t)}
+                className={`${chip} ${selectTool === t ? chipOn : chipOff}`}>{t === "lasso" ? "Lasso" : "Box"}</button>
+            ))}
+          </div>
           <button type="button" className={btn} disabled={!view || busy} onClick={() => run("png2")}>Export PNG</button>
           <button type="button" className={btn} disabled={!view || busy} onClick={() => run("png4")} title="Four times the pixels, for print">PNG 4×</button>
           {canCopyImage() && <button type="button" className={btn} disabled={!view || busy} onClick={() => run("copy")}>Copy image</button>}
@@ -227,7 +311,8 @@ export default function TopicMapPage() {
               <TopicMap data={view} apiRef={apiRef} onOpenPaper={(id) => navigate(`/paper/${id}`)} className="absolute inset-0"
                 colorMode={settings.color} checkedProjects={checked} dotSize={settings.size} dotOpacity={settings.opacity}
                 showLabels={settings.labels} labelSize={settings.labelSize} refsVisible={settings.refs} highlightIds={matches}
-                yearRange={extent} zoomButtons pad={16} fit />
+                yearRange={extent} zoomButtons pad={16} fit
+                overlay={overlay} selectTool={selectTool} selected={hasSelection ? selected : null} onSelect={onSelect} addedFeed={addedFeed} onAddFeed={addFeed} />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-3">
                 {status === "none" ? "No map yet: add papers with embeddings to see your library as a map."
@@ -240,9 +325,27 @@ export default function TopicMapPage() {
           </div>
           <div className="shrink-0 border-t border-line-s bg-raised px-4 sm:px-6 py-2 space-y-1">
             {legend && <LegendView legend={legend} />}
-            <p className="text-[11px] text-ink-3">Hover a dot for the title · click to open · drag to pan · Ctrl/⌘ + scroll to zoom</p>
+            {(feedPoints.length > 0 || ideas.some((i) => i.placed)) && (
+              <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-2" aria-label="Overlays">
+                <li className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Overlays</li>
+                {feedPoints.length > 0 && <li className="flex items-center gap-1.5"><span aria-hidden="true" style={{ color: ACCENT }}>&#9671;</span>Feed candidates ({fmt(feedPoints.length)}, approximate positions)</li>}
+                {ideas.some((i) => i.placed) && <li className="flex items-center gap-1.5"><span aria-hidden="true" style={{ color: ACCENT }}>&#9733;</span>Ideas (approximate positions)</li>}
+              </ul>
+            )}
+            <p className="text-[11px] text-ink-3">
+              {selectTool !== "off"
+                ? "Select: drag to draw around papers · Shift adds to the selection · click a dot to pick it · Esc clears"
+                : "Hover a dot for the title · click to open · drag to pan · Ctrl/⌘ + scroll to zoom"}
+            </p>
           </div>
         </div>
+        {hasSelection && (
+          // one panel: a bottom sheet on a phone, a column next to the settings from lg up
+          <SelectionPanel className="fixed inset-x-0 bottom-0 z-30 max-h-[55vh] rounded-t-xl border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.12)] lg:static lg:inset-auto lg:z-auto lg:max-h-none lg:w-80 lg:shrink-0 lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none" papers={selPapers} feed={selFeed}
+            clusters={map?.clusters ?? []} addedFeed={addedFeed} onAddFeed={addFeed} onClear={clearSelection}
+            onOpenPaper={(id) => navigate(`/paper/${id}`)}
+            onAskChat={(ps) => navigate("/knowledge", { state: { attach: chatAttachments(ps) } })} />
+        )}
         <aside aria-label="Map settings" className="hidden lg:block w-72 shrink-0 border-l border-line bg-raised overflow-y-auto p-4">{panel}</aside>
       </div>
 

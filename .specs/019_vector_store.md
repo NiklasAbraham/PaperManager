@@ -125,7 +125,7 @@ semantic sync and the feed) copies it into the configured one without re-embeddi
 |---|---|---|
 | `VECTOR_STORE` | `exact` | `exact` or `lance` |
 | `VECTOR_STORE_DIR` | `/data/vectors` | root; falls back to a temporary directory when not writable |
-| `VECTOR_STORE_LEGACY_EXPORT` | `1` | keep rewriting `emb.npy` + `meta.json` after a sync that changed something (the topic map reads them); `0` stops it |
+| `VECTOR_STORE_LEGACY_EXPORT` | `1` | keep rewriting `emb.npy` + `meta.json` after a sync that changed something (a downgrade reads them; the topic map reads the store and uses them only as a fallback); `0` stops it |
 | `VECTOR_STORE_LANCE_INDEX_MIN` | `50000` | rows above which the lance backend builds an ANN index |
 | `EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | embedding model (the old `CONFERENCE_EMBED_MODEL` still works) |
 | `EMBED_DIM`, `EMBED_POOLING`, `EMBED_QUERY_PREFIX`, `EMBED_DOC_PREFIX` | from the model | needed only for a model that is not in `model_config.KNOWN`, or to override |
@@ -203,7 +203,7 @@ count, model and time and stops a deliberately emptied namespace from being refi
 
 After migration the semantic index and the feed read and write only through the store; the feed's
 `without_embedding()` is "candidates whose id is not in the `feed` namespace". The sync still writes
-`emb.npy` + `meta.json` after a change (flag above), so the topic map and a downgrade keep working. The export writes the whole matrix, so on a very large library switch it off once the topic map is not needed.
+`emb.npy` + `meta.json` after a change (flag above), so a downgrade keeps working. The topic map reads the library namespace itself (follow mode in its child process) and only falls back to these files while the store is missing or stale. The export writes the whole matrix, so on a very large library it can be switched off.
 
 ## Calling the store from search code
 

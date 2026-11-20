@@ -2,13 +2,15 @@
 
 The unfiltered Library page opens with a stats strip and a 2D map of every embedded paper
 ("topic map"), clustered and labelled. Two endpoints on `backend/routers/stats.py` (prefix `/stats`).
-Nothing is computed on the request path (except the first attribute read query).
+Nothing is computed on the request path (except the first attribute read query), apart from the explorer's overlays ("Map explorer" below), which are one matrix product per request.
 
 ## Shape
 
 ```
 backend/services/topic_map.py            layout, clustering, labels, caching, payload (pure functions + cache)
 backend/routers/stats.py                 GET /stats/dashboard, GET /stats/topic-map
+backend/services/map_explorer.py         overlays: kNN projection of feed candidates / pasted ideas onto the layout
+backend/routers/map_explorer.py          GET /stats/topic-map/overlay/feed, POST /stats/topic-map/overlay/query
 backend/scripts/topic_map_bench.py       bench + PNG check of the layout (EMB_DIR, --attrs, --png, --seeded, --limit)
 frontend/src/components/dashboard/       Dashboard.tsx (variants), TopicMap.tsx (canvas), Pieces.tsx (stat tiles),
                                          useDashboardData.ts, api.ts, helpers.ts
@@ -40,8 +42,16 @@ about two minutes); `empty` = no embedded papers (the dashboard hides the map).
 
 ## Layout algorithm
 
-Input is the semantic-search index (`emb.npy` + `meta.json` from `services.library_search.semantic`), so every
-paper with an embedding is on the map, no second embedding pass.
+Input is the library namespace of the vector store (`services.vectorstore`, `.specs/019_vector_store.md`), so every
+paper with an embedding is on the map, no second embedding pass. The model and the dimension are whatever the store
+holds (384 or 768 or more); the layout records both (`model`, `dim`, next to `emb_saved_at`). The old export files
+(`emb.npy` + `meta.json` from `semantic._export_legacy`) are only the fallback while the store is missing, empty or
+stale, so `VECTOR_STORE_LEGACY_EXPORT=0` no longer breaks the map. The fingerprint of the vectors is
+`<generation>@<updated_at>` of the store manifest (`_store_meta`, `_read_meta`); the build reads the store in follow
+mode (`_load_vectors`), so the child process never competes with the backend's writer lock. A layout whose model or
+dimension differs from the current vectors is stale and is rebuilt at once, not after the debounce interval
+(`_space_changed`, `_needs_layout`). A layout from before the model was recorded is rebuilt once, at once, when it is stale against the store
+(the first update after upgrading; seeded, so the map hardly moves; overlays answer `building` until then).
 
 1. numpy-only UMAP-style layout: exact kNN (k = 15, chunked), fuzzy-graph weights, stochastic attract/repel
    optimisation (UMAP curve a=1.577, b=0.895), PCA init; 200 epochs fresh, 60 when seeded. `normalize_xy` to [0,1].
@@ -59,7 +69,7 @@ paper with an embedding is on the map, no second embedding pass.
 ## Caching and rebuilds
 
 - `layout.json` under `TOPIC_MAP_DIR` (else `/data/topic_map`, else a temp dir). Loaded once per process.
-- Stale = the layout's recorded embedding fingerprint differs from `emb.npy` / `meta.json`. The layout is rebuilt at
+- Stale = the layout's recorded embedding fingerprint (or its model / dimension) differs from the library vectors. The layout is rebuilt at
   most every `TOPIC_MAP_MIN_INTERVAL` s (default 1800) unless none exists or the paper count changed by > 5 %;
   meanwhile the old layout is served with `stale: true`.
 - Layout builds and `derive` (cluster assignment + labels, ~7 s on 10k papers) run in a child process: a lazily
@@ -106,7 +116,85 @@ PNG export (`mapExport.ts`): `TopicMap`'s `apiRef.paintView` paints the view (no
 white with title "PaperManager · Topic map · date" and the legend; `topic-map-YYYY-MM-DD.png`; "Copy image" uses ClipboardItem.
 The Library card links to `/topic-map` (with `?proj=` when a project is hovered).
 
+## Map explorer (overlays, select)
+
+`/topic-map` is also an explorer: two overlays on the library's layout and a select tool. Optional and additive: without
+the feed the feed layer is not offered, and a page that does not use the new controls behaves as before.
+
+### Overlays: kNN projection
+
+UMAP cannot place a new point without refitting, so `services/map_explorer.project_points` puts a point at the
+similarity-weighted mean map position of its `k` (default 5, 1..20) nearest library papers whose cosine similarity is at
+least `min_sim` (default `semantic.MIN_SIM`, 0.62, tuned for the default model; the parameter overrides it). No neighbour
+above the floor: the point is not placed (and counted). Positions are an approximation and the UI and docs say so.
+
+The library vectors and the layout's per-paper positions are joined once per (layout, store generation, update)
+(`_base_context`, cached; the matrix is not copied per request). Neighbour candidates are the layout's papers that are
+library papers (not `from-references`) and visible to the requesting user: `allowed_mask` takes
+`topic_map.hidden_paper_ids(driver)` (the app's `paper_visibility_clause`, per request, never cached across users), so a
+hidden paper never shapes a position, a neighbour list or a count. One matrix product per 512 overlay points runs on the
+request path; there is no background job and nothing is stored.
+
+State: `ready`; `building` when there is no layout yet, or it was made from other vectors than the current ones (another
+model or dimension, or less than 90 % of the papers in common; a layout whose fingerprint equals the store's is always
+fine, and one that is only a few papers behind is served with `stale: true`); `unavailable` when the library index or the
+feed vectors are missing, stale or still being built. `building` and `unavailable` carry a `reason` and no positions.
+
+```
+GET  /stats/topic-map/overlay/feed?days=7&k=5&min_sim=&min_score=0      (404 when PAPER_FEED is off, as the other feed routes)
+  -> {state, stale, days, k, min_sim, min_score, scoring: {mode, applied, note}, candidates, placed, not_placed, truncated,
+      points: [{id, x, y, t, a, d, s, u, lib, sc, nn}]}
+POST /stats/topic-map/overlay/query   {text (20..20000), k=5 (1..20), top=10 (1..20), min_sim?}
+  -> {state, stale, placed, x?, y?, k, min_sim, mode: document|query, neighbours: [{id, score, x, y, title, year, status}], reason?}
+```
+
+* Feed: candidates of the `feed` namespace published in the last `days` days (vector-store filter on `published`), minus
+  the ones the user dismissed or disliked, newest first, at most 5,000 (`truncated` counts the rest). `lib` is the
+  library paper id when the candidate is already owned (`similar_search._visible_index` + `feed.library.match_candidate`),
+  `nn` the nearest library paper (the frontend tints the marker with its colour). `min_score > 0` calls
+  `feed.ranking.digest(..., with_neighbours=False)` for the user's scores; in `newest` mode (nothing rated yet) or on an
+  error it is ignored and `scoring.note` says so; with a floor only candidates of the user's digest are returned (the
+  digest applies the user's sources and categories).
+* Query: embedded by `services.conferences.embedder.embed_search_text` (a paragraph as a document, a short phrase as a
+  query, like `/search/similar`; the existing model, never a second one, never loaded in a request: `state: unavailable`
+  while it is loading). The text is never stored or logged; the 422 for a bad length is Pydantic's, as for
+  `/search/similar`.
+
+### Frontend
+
+```
+components/dashboard/TopicMap.tsx       + overlay (diamonds, stars + lines), selection ring, lasso / box, FeedCard
+components/dashboard/lasso.ts           point-in-polygon, rectangles, path simplifying, selection merge (pure)
+components/dashboard/overlay.ts         marker colours, shapes, hit-testing, idea objects (pure)
+components/dashboard/explorerSettings.ts  URL keys feed, fd, fs (separate from mapSettings.ts, which is unchanged)
+components/dashboard/explorerApi.ts     overlay fetchers, selection actions (project, tag, BibTeX), CONFIRM_ABOVE = 50
+components/dashboard/useExplorer.ts     useFeedEnabled (GET /feed/status), useFeedOverlay (polls while building)
+components/dashboard/ExplorerPanels.tsx FeedLayerSection, IdeaSection
+components/dashboard/SelectionPanel.tsx count, clusters, list (200 + more), actions with confirmation above 50
+components/dashboard/selection.ts       pure helpers of the panel
+```
+
+Feed layer toggle: hidden unless `GET /feed/status` says enabled; a `feed=1` link without the feed does nothing. Ideas
+(max 5) and the selection live in component state only (never in the URL, never on the server; an idea keeps a 80-character
+preview, not the text). The select tool uses pointer events (touch included, `touch-action: none` while on); the polygon is
+tested against the screen positions of the visible library dots (not references, not dots dimmed by the title highlight)
+and the feed markers. Selection panel actions use the existing endpoints: `POST /projects/{id}/papers` and
+`POST /papers/{id}/tags` per paper (six at a time), `POST /projects` for a new project, and the new `POST /export/bibtex`
+(`routers/export.py`, `{ids}` up to 5,000, `paper_visibility_clause`, skips ids the caller may not see). "Ask the chat
+about this group" navigates to `/knowledge` with `state: {attach: [{id, title, year}]}` (router state, not a query
+parameter: no URL length limit, nothing in the address bar; `KnowledgeChat` seeds its attached papers from it); the chat
+takes 20 papers, so the 20 closest to the group's middle are sent. PNG export paints overlays and the selection too
+(`ExportOptions.note` names the symbols).
+
 ## Tests
+
+`backend/tests/test_map_explorer_projection.py` (kNN projection, floor, mask, chunking, dimensions),
+`test_map_explorer_overlay.py` (feed layer and query star through the router: placement, not-placed counts, days, dismissed,
+scores, feed off -> 404 with no feed store touched, two users, stale / building states, 768-d vectors, validation, nothing
+persisted or logged), `test_map_explorer_export.py` (BibTeX by ids), `test_topic_map_store.py` (store as the vector source,
+fallback, model / dimension in the layout), helpers in `map_explorer_helpers.py`. Frontend: `lasso.test.ts`, `overlay.test.ts`,
+`explorerSettings.test.ts`, `TopicMap.explorer.test.tsx` (canvas engine against a recording 2D context), `SelectionPanel.test.tsx`,
+`pages/TopicMapPage.test.tsx`.
 
 `backend/tests/test_topic_map.py` (layout, clustering, labels, junk, seeding, payload visibility; pure, no DB),
 `backend/tests/test_stats_dashboard.py` (dashboard aggregation), `frontend/src/components/dashboard/*.test.ts(x)`.

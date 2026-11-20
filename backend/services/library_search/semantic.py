@@ -6,8 +6,8 @@ by default BAAI/bge-small-en-v1.5, 384-dim unit vectors, CPU) into the ``library
 the vector store (services.vectorstore), each vector with a hash of its text. Index files from
 before the vector store (``<dir>/emb.npy`` + ``meta.json``, ``<dir>`` = ``LIBRARY_SEARCH_DIR`` or
 ``/data/library_search``) are migrated once without re-embedding, and are still rewritten after
-each sync that changed something (``VECTOR_STORE_LEGACY_EXPORT=0`` stops that) because the topic
-map reads them. A store built with another model than the configured one is *stale*: it is
+each sync that changed something (``VECTOR_STORE_LEGACY_EXPORT=0`` stops that) for a downgrade; the
+topic map reads the store itself and uses them only as a fallback. A store built with another model than the configured one is *stale*: it is
 rebuilt in the background and search answers lexically until it is done.
 
 A daemon thread started at backend startup opens the store, then syncs every

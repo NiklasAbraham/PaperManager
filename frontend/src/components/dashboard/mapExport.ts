@@ -12,6 +12,8 @@ export interface ExportOptions {
   /** 2 or 4: output pixels per logical px. */
   scale: number;
   legend: Legend | null;
+  /** Short line on the right of the title (the explorer names its overlay symbols here). */
+  note?: string;
   date?: Date;
   /** Overridable for tests (jsdom has no canvas). */
   createCanvas?: () => HTMLCanvasElement;
@@ -55,6 +57,10 @@ export function renderExport(o: ExportOptions): HTMLCanvasElement {
   g.textBaseline = "alphabetic"; g.textAlign = "left";
   g.fillStyle = "#111827"; g.font = `600 15px ${FONT}`;
   g.fillText(exportTitle(date), M, M + 16);
+  if (o.note) {
+    g.fillStyle = "#6b7280"; g.font = `11px ${FONT}`; g.textAlign = "right";
+    g.fillText(o.note, M + o.width, M + 16); g.textAlign = "left";
+  }
   // the map, clipped to its frame
   g.save();
   g.translate(M, M + TITLE_H);

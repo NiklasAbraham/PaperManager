@@ -141,7 +141,8 @@ def _wanted(c, cfg: config.FeedConfig, source: str | None) -> bool:
 
 
 def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip: int = 0, limit: int = 30,
-           include_rated: bool = False, source: str | None = None, now: datetime | None = None) -> dict:
+           include_rated: bool = False, source: str | None = None, now: datetime | None = None,
+           with_neighbours: bool = True) -> dict:
     from services.library_lookup import build_index
 
     cfg = store.get_config(user) or config.FeedConfig()
@@ -198,7 +199,7 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
     out = []
     for c, score, lib_id, i in page:
         neighbours = []
-        if len(lib_ids):
+        if len(lib_ids) and with_neighbours:
             sims = lib_mat @ X[i]
             if lib_id in lib_vec:
                 sims[lib_ids.index(lib_id)] = -1.0    # a paper the user owns is not its own neighbour

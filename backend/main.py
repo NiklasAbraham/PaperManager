@@ -61,6 +61,7 @@ from routers.suggestions import router as suggestions_router
 from routers.system_health import router as system_health_router
 from routers.feed import router as feed_router
 from routers.similar import router as similar_router
+from routers.map_explorer import router as map_explorer_router
 
 
 @asynccontextmanager
@@ -267,6 +268,7 @@ app.include_router(suggestions_router)
 app.include_router(system_health_router)
 app.include_router(feed_router)
 app.include_router(similar_router)
+app.include_router(map_explorer_router)
 
 
 @app.get("/litellm/models", response_model=list[str])

@@ -186,6 +186,10 @@ All endpoints are served from `http://localhost:8000`. Interactive API docs (Swa
 | `POST` | `/graph/query` | Admin only. One Cypher run returning `columns`, `rows` (max 500), `row_count`, `truncated`, `counters`, `nodes`, `links` (graph view, max 5,000 nodes) and `took_ms`. Body `{query, read_only}`; `read_only` defaults to `true` (managed read transaction, writes are rejected) |
 | `POST` | `/graph/cypher` | Admin only. Legacy: custom Cypher → graph nodes + links (the Graph page uses `/graph/query`) |
 | `GET` | `/stats` | Library statistics |
+| `GET` | `/stats/dashboard` | Dashboard numbers for the Library page |
+| `GET` | `/stats/topic-map` | The 2D topic map: points, clusters, projects (`?refs=&clusters=`) |
+| `GET` | `/stats/topic-map/overlay/feed` | Feed candidates of the last `days` days (1-30) at projected map positions (`k`, `min_sim`, `min_score`). Returns `state`, `placed`, `not_placed`, `points`. 404 when the feed is off |
+| `POST` | `/stats/topic-map/overlay/query` | Place a pasted text (20-20,000 characters) on the map: `{text, k?, top?, min_sim?}` returns `x`, `y`, `placed` and the nearest library papers. Not stored |
 
 ### `/search` Query Parameters
 
@@ -489,6 +493,7 @@ POST /search/similar
 | `POST` | `/cypher/assist` | AI model generates Cypher from natural language |
 | `DELETE` | `/cypher/nodes/{id}` | Delete any node by ID; admin only |
 | `GET` | `/export/bibtex` | Download BibTeX for all papers |
+| `POST` | `/export/bibtex` | BibTeX of a list of papers: body `{ids}` (up to 5,000); papers you cannot see are skipped |
 | `POST` | `/backfill/topics` | Bulk AI topic assignment |
 | `POST` | `/backfill/summary` | Bulk AI summarisation |
 | `POST` | `/backfill/figures` | Bulk figure extraction |
