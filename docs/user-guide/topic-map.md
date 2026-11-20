@@ -60,6 +60,10 @@ The text is turned into a vector for this request only. It is **not stored** on 
 candidate, so its position is approximate; when no library paper is similar enough it is not drawn and the closest papers
 are still listed.
 
+"Similar enough" is measured against your own library: a library paper counts as a neighbour when it is more similar than 99 % of
+random pairs of papers, so the threshold adapts to the embedding model in use. Set `MAP_OVERLAY_MIN_SIM` (a number between 0 and 1) to
+fix it yourself; a lower value places more candidates, at the price of placing some far from any close paper.
+
 ## Select and act
 
 **Select** (next to **Export PNG**) switches the drag from panning to drawing: **Lasso** follows your pointer, **Box** draws a
