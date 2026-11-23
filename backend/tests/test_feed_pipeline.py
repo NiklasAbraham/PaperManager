@@ -114,13 +114,13 @@ def test_refresh_fetches_union_stores_and_embeds(st, calls):
     np.testing.assert_allclose(st.get("arxiv:2611.00003").emb, topic_vec(2, "Paper 3 topic-2\nabstract"))
 
 
-def test_second_refresh_overlaps_by_a_day_and_does_not_duplicate(st, calls):
+def test_second_refresh_overlaps_and_does_not_duplicate(st, calls):
     st.set_config("alice", config.FeedConfig(arxiv_categories=["cs.LG"]))
     run(st)
     later = NOW + timedelta(hours=6)
     out = run(st, now=later)
     assert out["new"] == 0 and out["embedded"] == 0
-    assert calls["arxiv"][1][1] == NOW - pipeline.OVERLAP
+    assert calls["arxiv"][1][1] == NOW - pipeline.ARXIV_OVERLAP
     assert st.counts()["candidates"] == 2
 
 
@@ -131,7 +131,7 @@ def test_new_category_later_reaches_back_by_the_digest_window(st, calls):
     run(st, now=NOW + timedelta(hours=6))
     by_cat = {c[0][0]: c[1] for c in calls["arxiv"][-2:]}
     assert by_cat["cs.CV"] == NOW + timedelta(hours=6) - timedelta(days=3)
-    assert by_cat["cs.LG"] == NOW - pipeline.OVERLAP
+    assert by_cat["cs.LG"] == NOW - pipeline.ARXIV_OVERLAP
 
 
 def test_a_failing_source_is_recorded_and_the_other_still_runs(st, calls, monkeypatch):
@@ -272,19 +272,30 @@ def test_rate_limited_category_stops_the_arxiv_run_and_nothing_is_marked_complet
     assert st.get_since("arxiv:cs.CV") is None and st.get_since("arxiv:cs.LG") is None
 
 
-def test_category_cut_short_by_the_shared_cap_is_retried_but_one_that_fits_is_done(st, calls, monkeypatch):
+def test_each_category_gets_the_whole_cap_so_none_is_starved(st, calls, monkeypatch):
     monkeypatch.setenv("PAPER_FEED_MAX_PER_REFRESH", "100")
     st.set_config("alice", config.FeedConfig(arxiv_categories=["cs.CV", "cs.LG"]))
+    asked = []
 
     def capped(cats, since, cap=None, get=None):
-        n = 60 if cats == ["cs.CV"] else cap              # cs.LG would fill whatever room is left
+        asked.append((cats[0], cap))
         base = 0 if cats == ["cs.CV"] else 1000
-        return [arx(base + i) for i in range(n)], None
+        return [arx(base + i) for i in range(cap)], None
 
     monkeypatch.setattr(sources, "fetch_arxiv", capped)
     run(st)
-    assert st.get_since("arxiv:cs.CV") is not None        # 60 of 100: finished
-    assert st.get_since("arxiv:cs.LG") is None            # only 40 of room: may have more, retry next time
+    assert asked == [("cs.CV", 100), ("cs.LG", 100)]
+    assert st.get_since("arxiv:cs.CV") is not None and st.get_since("arxiv:cs.LG") is not None
+
+
+def test_arxiv_looks_back_past_a_weekend_but_biorxiv_only_a_day(st, calls):
+    """A paper submitted on Thursday is announced on Sunday night: the arXiv look-back must reach it."""
+    st.set_config("alice", config.FeedConfig(sources=["arxiv", "biorxiv"], arxiv_categories=["cs.LG"]))
+    run(st)
+    run(st, now=NOW + timedelta(hours=6))
+    assert pipeline.ARXIV_OVERLAP >= timedelta(days=3, hours=12)
+    assert calls["arxiv"][-1][1] == NOW - pipeline.ARXIV_OVERLAP
+    assert calls["biorxiv"][-1][1] == (NOW - pipeline.OVERLAP).date()
 
 
 def test_a_category_that_alone_fills_the_cap_is_still_marked_done(st, calls, monkeypatch):

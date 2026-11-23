@@ -28,7 +28,7 @@ to any other server, and the feed's API answers *not found*. The other settings 
 | `PAPER_FEED_DIR` | `/data/feed` | Where the feed keeps its small database (`feed.sqlite`) |
 | `PAPER_FEED_INTERVAL` | `21600` | Seconds between refreshes (6 hours) |
 | `PAPER_FEED_RETENTION_DAYS` | `30` | How long fetched papers are kept (papers you rated are kept) |
-| `PAPER_FEED_MAX_PER_REFRESH` | `2000` | Most papers fetched per source and refresh |
+| `PAPER_FEED_MAX_PER_REFRESH` | `2000` | Most papers fetched per refresh, for each arXiv category and each preprint server |
 | `PAPER_FEED_CONTACT` | empty | Optional contact (an address or a URL) added to the User-Agent that arXiv and bioRxiv see, so they can reach you if your instance misbehaves |
 
 The papers the feed has fetched are called *candidates* on this and the other pages. They are embedded with the

@@ -19,6 +19,10 @@ _refresh_lock = threading.Lock()
 _thread: threading.Thread | None = None
 FIRST_DELAY = 20.0       # seconds after startup before the first refresh
 OVERLAP = timedelta(days=1)
+# arXiv's API sorts by submission date, but a paper only shows up once it is announced: up to about
+# three and a half days later (a Thursday-afternoon submission is announced on Sunday night, US time,
+# and holidays add more). Looking back one day missed everything announced after a weekend.
+ARXIV_OVERLAP = timedelta(days=4)
 _EMBED_CHUNK = 64
 
 
@@ -48,7 +52,7 @@ def _since(store: FeedStore, key: str, now: datetime, days: int) -> datetime:
     last = store.get_since(key)
     if last:
         try:
-            return datetime.fromisoformat(last) - OVERLAP
+            return datetime.fromisoformat(last) - (ARXIV_OVERLAP if key.startswith("arxiv:") else OVERLAP)
         except ValueError:
             pass
     return now - timedelta(days=days)
@@ -105,19 +109,14 @@ def refresh(driver=None, embed=None, now: datetime | None = None) -> dict:
             if source not in names:
                 names.append(source)
 
-        total_arxiv = 0
+        # The cap applies per category: with a shared cap, the longer arXiv look-back could leave the last
+        # categories cut short on every refresh. A category that fills its cap is still advanced.
         for cat in wanted["arxiv"]:
-            if total_arxiv >= cap:
-                break
-            room = cap - total_arxiv
             try:
-                cands, err = sources.fetch_arxiv([cat], _since(store, f"arxiv:{cat}", now, wanted["days"]), room)
+                cands, err = sources.fetch_arxiv([cat], _since(store, f"arxiv:{cat}", now, wanted["days"]), cap)
             except Exception as exc:  # noqa: BLE001 — a source never stops the refresh
                 cands, err = [], f"arxiv {cat}: {exc}"[:300]
-            total_arxiv += len(cands)
-            # Cut short by what the categories before it already used: not complete, fetch it again.
-            cut_short = room < cap and len(cands) >= room
-            take(f"arxiv:{cat}", "arxiv", cands, err, complete=not cut_short)
+            take(f"arxiv:{cat}", "arxiv", cands, err)
             if sources.is_rate_limited(err):
                 errors.append("arxiv: rate limited, the other categories wait for the next refresh")
                 break

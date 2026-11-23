@@ -57,10 +57,11 @@ SQLite, not Neo4j: candidates are ephemeral and numerous, and the Aura free tier
 - `config(user PK, json)` — per-user FeedConfig.
 - `run(id, started_at, finished_at, source, fetched, new, embedded, error)` — history for Status.
 - `fetch_state(key PK, since)` — when each source key (`arxiv:<category>`, `biorxiv`, `medrxiv`) last
-  succeeded; the next fetch starts one day before it (`OVERLAP`), a new key reaches back by the longest
-  digest window. A key is advanced only after a fetch that ended without error and was not cut short by the shared
-  per-refresh cap (a category that alone fills the whole cap is advanced, or it would never move on); anything
-  else, including a category that failed on a later page, is retried whole. (Added: needed so a category chosen
+  succeeded; the next fetch starts one day before it (`OVERLAP`) for bioRxiv/medRxiv and four days before it for an
+  arXiv category (`ARXIV_OVERLAP`: arXiv's API sorts by submission date, but a paper appears only once it is announced,
+  up to about 3.5 days later across a weekend). A new key reaches back by the longest digest window. A key is advanced
+  only after a fetch that ended without error; anything else, including a category that failed on a later page, is
+  retried whole. The per-refresh cap applies per arXiv category, so a long look-back cannot starve the last categories. (Added: needed so a category chosen
   later is back-filled and a failure loses nothing.)
 - `library_emb(paper_id PK, hash, emb)` — old place of the vectors of library papers the library search index
   lacks (see Model); now the vector store's `feed_library` namespace, migrated the same way.
@@ -76,7 +77,7 @@ them. Papers added to the library are linked by `library_paper_id` at read time,
 | `PAPER_FEED_DIR` | `/data/feed` | sidecar directory |
 | `PAPER_FEED_INTERVAL` | `21600` | seconds between refreshes (6 h) |
 | `PAPER_FEED_RETENTION_DAYS` | `30` | candidate retention |
-| `PAPER_FEED_MAX_PER_REFRESH` | `2000` | cap on papers fetched per source and refresh |
+| `PAPER_FEED_MAX_PER_REFRESH` | `2000` | cap on papers fetched per refresh, per arXiv category and per preprint server |
 | `PAPER_FEED_CONTACT` | empty | optional contact string appended to the User-Agent |
 
 ## Per-user config (`PUT /feed/config`, edited on the Feed page)
