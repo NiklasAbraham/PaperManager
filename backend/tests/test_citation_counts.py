@@ -216,6 +216,28 @@ def test_title_limit_defers_the_rest(driver):
     assert len(web.to("api.semanticscholar.org", "/search/match")) == 1
 
 
+def test_title_search_stops_at_the_first_failure_and_doi_counts_are_kept(driver):
+    web = Web()
+    doi_paper = make(driver, "A journal paper with a count", doi="10.1234/kept")
+    first = make(driver, "First paper with a long title", year=2020)
+    second = make(driver, "Second paper with a long title", year=2020)
+    web.openalex = {"10.1234/kept": ("A journal paper with a count", 8, 2020)}
+
+    def handle(request, _orig=web.handle):
+        if request.url.path.endswith("/search/match"):
+            web.requests.append(request)
+            return httpx.Response(429, text="slow down")
+        return _orig(request)
+
+    web.handle = handle
+    r = go(driver, web, [doi_paper, first, second], dry_run=False, title_search=True)
+    assert node(driver, doi_paper)["citation_count"] == 8
+    titles = sorted(outcome(r, pid)["outcome"] for pid in (first, second))
+    assert titles == ["deferred", "lookup_failed"]
+    assert not any("citation_count_checked_at" in node(driver, pid) for pid in (first, second))
+    assert any("title search stopped" in e["message"] for e in r["errors"])
+
+
 def test_stats_and_summary(driver):
     web = Web()
     pid = make(driver, "Counted paper about things", doi="10.1234/st")

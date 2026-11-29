@@ -25,7 +25,9 @@ Scholar is usually higher), which is why the sidebar names the source.
 
 * A new paper gets its count within about a minute of being added.
 * Every paper is looked up again after 30 days, so the counts stay current.
-* The first pass after an update fills the whole library over a few hourly passes (3,000 papers each).
+* The first passes after an update fill the papers with a DOI within a few hours (3,000 per hourly pass);
+  papers without a DOI follow more slowly, at most 100 title searches per pass, because Semantic Scholar
+  limits anonymous requests.
 
 Nothing is needed to switch it on. Settings (environment of the backend):
 
@@ -36,7 +38,7 @@ Nothing is needed to switch it on. Settings (environment of the backend):
 | `CITATION_STALE_DAYS` | `30` | a count older than this is looked up again |
 | `CITATION_PASS_LIMIT` | `3000` | papers per pass |
 | `CITATION_TITLE_SEARCH` | `1` | `0`: papers without a DOI are not searched by title |
-| `CITATION_TITLE_LIMIT` | `300` | title searches per pass |
+| `CITATION_TITLE_LIMIT` | `100` | title searches per pass (a pass also stops searching at the first rate-limit failure) |
 | `OPENALEX_API_KEY` | empty | a free OpenAlex key ($1 of usage a day instead of a shared $0.10) |
 | `SEMANTIC_SCHOLAR_API_KEY` | empty | larger batches and fewer rate limits at Semantic Scholar |
 

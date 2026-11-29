@@ -51,13 +51,16 @@ sources (OpenAlex often keeps the preprint as a separate work beside the journal
 preprint count undercounts; Semantic Scholar merges versions; Attention Is All You Need: OpenAlex
 128,511, S2 205,716 on 29 Nov 2026); otherwise OpenAlex, else Semantic Scholar.
 
-Anonymous Semantic Scholar answers 429 often; `Http` retries with backoff and a source stops for the
-rest of the run after three failed requests in a row.
+Anonymous Semantic Scholar answers 429 often; `Http` retries with backoff (about 15 s per failed
+request) and a source stops for the rest of the run after three failed requests in a row. The title
+phase stops at its first failed search: the remaining papers are `deferred` to the next pass (the first
+live pass, 29 Nov 2026, spent over an hour in 429 backoff before this rule).
 
 ## Outcomes and writes
 
 `updated`, `unchanged`, `not_found`, `title_mismatch`, `lookup_failed`, `invalid_doi`,
-`not_searchable`, `deferred`, `write_failed`. One `UNWIND` write per 500 papers sets the count
+`not_searchable`, `deferred`, `write_failed`. Results are written as they come: the DOI papers once
+both DOI phases are done, title-searched papers every 25. One `UNWIND` write per 500 papers sets the count
 (when there is one) and `checked_at` unless a source failed for that paper: a paper whose lookup
 failed is retried on the next pass; an arXiv paper with one source's count is written but retried.
 
@@ -65,7 +68,7 @@ failed is retried on the next pass; an arXiv paper with one source's count is wr
 
 `start_background()` in the lifespan (off with `CITATION_COUNTS=0`; `tests/conftest.py` sets it).
 First pass `CITATION_START_DELAY_SECONDS` (120) after start, then every `CITATION_REFRESH_MINUTES`
-(60); each pass writes, at most `CITATION_PASS_LIMIT` (3000) papers and `CITATION_TITLE_LIMIT` (300)
+(60); each pass writes, at most `CITATION_PASS_LIMIT` (3000) papers and `CITATION_TITLE_LIMIT` (100)
 title searches (`CITATION_TITLE_SEARCH=0` turns those off), stale after `CITATION_STALE_DAYS` (30).
 `nudge()` (from `create_paper`) wakes it; it waits 30 s so a burst of uploads becomes one pass. Passes,
 the route and nothing else share `run_lock`: a route call during a pass answers 409.

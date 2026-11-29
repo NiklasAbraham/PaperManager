@@ -51,6 +51,7 @@ S2_MATCH_URL = "https://api.semanticscholar.org/graph/v1/paper/search/match"
 DEFAULT_STALE_DAYS = 30
 TITLE_MIN_WORDS = 4
 TITLE_MAX_YEAR_GAP = 1
+TITLE_FLUSH = 25
 MAX_CONSECUTIVE_FAILURES = 3
 MAX_ERRORS_LISTED = 50
 
@@ -334,6 +335,30 @@ def run(driver, *, dry_run: bool = True, limit: int | None = None, stale_days: i
                     for p in by_key[k]:
                         p.failed.add(source)
 
+    def flush(batch: list[_Paper]) -> None:
+        """Decide and write these papers now, so a long pass keeps what it already found.
+        A paper is marked checked unless a lookup failed; a count found while the other source
+        failed (arXiv) is written but retried on the next pass. Deferred papers are left alone."""
+        for p in batch:
+            if p.outcome == "pending":
+                _decide(p)
+        writes = [{"id": p.id, "count": p.count, "source": p.source,
+                   "checked": not p.failed and p.outcome != "lookup_failed"}
+                  for p in batch if p.outcome != "deferred"]
+        writes = [w for w in writes if w["count"] is not None or w["checked"]]
+        if dry_run or not writes:
+            return
+        try:
+            stamp = clock().isoformat()
+            with driver.session() as session:
+                for chunk in _chunks(writes, 500):
+                    session.run(WRITE_QUERY, rows=chunk, now=stamp).consume()
+        except Exception as exc:  # noqa: BLE001
+            note_error("database", f"write failed: {type(exc).__name__}: {exc}")
+            for p in batch:
+                if p.outcome in ("updated", "unchanged"):
+                    p.outcome = "write_failed"
+
     try:
         # 1. OpenAlex for every DOI ("," and "|" would break its filter syntax)
         oa_keys = [k for k in by_key if "," not in k and "|" not in k]
@@ -343,56 +368,40 @@ def run(driver, *, dry_run: bool = True, limit: int | None = None, stale_days: i
                    if arxiv_id_of(k) or not any(p.hits.get("openalex") and p.hits["openalex"].count is not None
                                                 for p in by_key[k])]
         ask("semanticscholar", s2_keys, lookup.s2_batch, lookup.s2)
-        # 3. title match for papers without a DOI
-        searched = 0
+        title_ids = {p.id for p in no_doi}
+        flush([p for p in papers if p.id not in title_ids])
+        # 3. title match for papers without a DOI, written every TITLE_FLUSH papers. The first
+        # failed search ends the phase for this run: anonymous Semantic Scholar answers 429 in
+        # bursts, and each failure costs about 15 s of backoff; the rest waits for the next pass.
+        searched, pending, stopped = 0, [], False
         for p in no_doi:
+            pending.append(p)
             if p.document_type not in (None, "", "paper") or not isinstance(p.year, int) \
                     or len(_norm_title(p.title).split()) < TITLE_MIN_WORDS:
                 p.outcome = "not_searchable"
-                continue
-            if title_limit is not None and searched >= title_limit:
+            elif stopped or (title_limit is not None and searched >= title_limit):
                 p.outcome = "deferred"
-                continue
-            searched += 1
-            try:
-                hit = lookup.s2_match(p.title)
-            except SourceError as exc:
-                note_error("semanticscholar", str(exc))
-                p.failed.add("semanticscholar")
-                continue
-            if hit is None:
-                continue
-            if title_search_ok(p.title, p.year, hit):
-                p.hits["semanticscholar"] = hit
             else:
-                p.mismatches.append("semanticscholar")
+                searched += 1
+                try:
+                    hit = lookup.s2_match(p.title)
+                except SourceError as exc:
+                    note_error("semanticscholar", f"title search stopped for this run: {exc}")
+                    p.failed.add("semanticscholar")
+                    stopped = True
+                    hit = None
+                if hit is not None:
+                    if title_search_ok(p.title, p.year, hit):
+                        p.hits["semanticscholar"] = hit
+                    else:
+                        p.mismatches.append("semanticscholar")
+            if len(pending) >= TITLE_FLUSH:
+                flush(pending)
+                pending = []
+        flush(pending)
     finally:
         if own_http:
             http.close()
-
-    for p in papers:
-        if p.outcome == "pending":
-            _decide(p)
-    # A paper is marked checked unless a lookup failed without a count or it was deferred; a count
-    # found while the other source failed (arXiv) is written but retried on the next pass.
-    writes = []
-    for p in papers:
-        if p.outcome == "deferred":
-            continue
-        checked = not p.failed and p.outcome != "lookup_failed"
-        if p.count is not None or checked:
-            writes.append({"id": p.id, "count": p.count, "source": p.source, "checked": checked})
-    if not dry_run and writes:
-        try:
-            stamp = clock().isoformat()
-            with driver.session() as session:
-                for chunk in _chunks(writes, 500):
-                    session.run(WRITE_QUERY, rows=chunk, now=stamp).consume()
-        except Exception as exc:  # noqa: BLE001
-            note_error("database", f"write failed: {type(exc).__name__}: {exc}")
-            for p in papers:
-                if p.outcome in ("updated", "unchanged"):
-                    p.outcome = "write_failed"
 
     counts: dict[str, int] = {"selected": len(papers)}
     for p in papers:
@@ -459,7 +468,7 @@ def run_pass(driver=None) -> dict | None:
                      limit=_env_int("CITATION_PASS_LIMIT", 3000),
                      stale_days=_env_int("CITATION_STALE_DAYS", DEFAULT_STALE_DAYS),
                      title_search=os.environ.get("CITATION_TITLE_SEARCH", "1").strip() not in ("0", "false"),
-                     title_limit=_env_int("CITATION_TITLE_LIMIT", 300))
+                     title_limit=_env_int("CITATION_TITLE_LIMIT", 100))
     finally:
         run_lock.release()
     _last_pass = {"finished_at": report.get("finished_at"), "counts": report.get("counts"),
