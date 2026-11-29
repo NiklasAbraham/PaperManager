@@ -41,7 +41,8 @@ describe("StructureView (3Dmol mocked)", () => {
     expect(url).toMatch(/\/knowledge-chat\/structures\?pdb=6VXX$/);
     expect(screen.getByText("Spike")).toBeInTheDocument();
     expect(screen.getByText("Look at the RBD.")).toBeInTheDocument();
-    expect(mol.viewer.zoomTo).toHaveBeenCalled();
+    // zoomTo runs in a later effect than addModel (after the styles are applied): wait for it too
+    await waitFor(() => expect(mol.viewer.zoomTo).toHaveBeenCalled());
     expect(await screen.findByTitle("RCSB entry")).toHaveAttribute("href", "https://www.rcsb.org/structure/6VXX");
   });
 
