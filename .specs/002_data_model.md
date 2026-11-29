@@ -21,7 +21,10 @@ The central entity. Every paper, book, or lecture deck is a `Paper` node.
 | `summary` | string | AI-generated (Claude Opus) |
 | `raw_text` | string | Full extracted PDF text (stripped from API responses) |
 | `drive_file_id` | string | Google Drive file ID for the PDF |
-| `citation_count` | integer | From Semantic Scholar |
+| `citation_count` | integer | Times cited, from OpenAlex or Semantic Scholar (`.specs/022_citation_counts.md`) |
+| `citation_count_source` | string | `openalex` or `semanticscholar` |
+| `citation_count_updated_at` | datetime string | ISO UTC time the count was written |
+| `citation_count_checked_at` | datetime string | ISO UTC time of the last lookup, found or not; due again after 30 days |
 | `metadata_source` | string | Which extraction layer was used (see below) |
 | `reading_status` | string | `"unread"` / `"reading"` / `"read"` |
 | `rating` | integer | 1–5 star rating |

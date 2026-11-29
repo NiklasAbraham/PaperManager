@@ -19,6 +19,9 @@ os.environ.setdefault("REFERENCE_ID_CHECK", "0")
 # fixtures wipe and reload the database behind its back, so it is off here and
 # test_library_search_cache.py turns it on for its own checks.
 os.environ.setdefault("LIBRARY_SEARCH_CACHE", "0")
+# The citation-count refresher (services/citation_counts.py) asks OpenAlex and Semantic Scholar;
+# never in tests.
+os.environ.setdefault("CITATION_COUNTS", "0")
 # The token ledger (services/usage) records every SDK call; keep test calls out of the real
 # backend/data/usage.sqlite.
 import tempfile as _tempfile

@@ -7,6 +7,8 @@ export interface Paper {
   summary?: string;
   drive_file_id?: string;
   citation_count?: number;
+  citation_count_source?: string;      // "openalex" | "semanticscholar"
+  citation_count_updated_at?: string;  // ISO time of the last count
   metadata_source?: string;
   created_at: string;
   venue?: string;

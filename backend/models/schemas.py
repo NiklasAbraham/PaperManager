@@ -44,6 +44,8 @@ class PaperOut(BaseModel):
     summary: str | None = None
     drive_file_id: str | None = None
     citation_count: int | None = None
+    citation_count_source: str | None = None       # "openalex" | "semanticscholar"
+    citation_count_updated_at: str | None = None   # services/citation_counts.py
     metadata_source: str | None = None
     created_at: str
     venue: str | None = None

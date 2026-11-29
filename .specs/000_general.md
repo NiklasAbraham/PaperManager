@@ -28,6 +28,7 @@ It is built for a single primary user with optional teammate/multi-user support.
 | Switching the embedding model | `EMBED_MODEL` (default `BAAI/bge-small-en-v1.5`); an automatic rebuild on the CPU, or bulk embedding on any GPU machine (`scripts/vectors_export.py`, `embed_bulk.py`, `vectors_import.py`, `vectors_rollback.py`) with adoption on start and a rollback; `scripts/embedder_benchmark.py` compares models on a library (`.specs/019_vector_store.md`, `docs/user-guide/switching-the-embedding-model.md`) |
 | Similar papers | Write or paste an abstract (also one for a paper that does not exist yet) and get the nearest papers of the library and the feed with cosine scores; page `/similar`, `POST /search/similar`, MCP tools `find_similar_papers` and `papers_like` (`.specs/020_similar_search.md`) |
 | Abstract backfill | Admin tool and CLI that fill missing abstracts of papers that have a DOI from OpenAlex, Semantic Scholar, arXiv and Crossref, with a title check, dry run by default and an undo (`.specs/021_abstract_backfill.md`) |
+| Citation counts | Times cited for every paper from OpenAlex and Semantic Scholar (by DOI, or strict title match), refreshed monthly by a background thread; card, sidebar (with citations per year), sort, MCP (`.specs/022_citation_counts.md`) |
 | MCP server | Claude Desktop integration — search, chat, annotate, find similar papers from Claude (44 tools) |
 | Export | BibTeX, JSON |
 | Auth | JWT-based login, admin-managed users, rate limiting |
@@ -70,7 +71,7 @@ PaperManager/
 │   ├── routers/         FastAPI HTTP endpoints (~40 routers)
 │   ├── services/        Business logic, API clients, AI calls; feed/ (paper feed),
 │   │                    vectorstore/ (embedding indexes), library_search/, conferences/,
-│   │                    similar_search.py, abstract_backfill.py
+│   │                    similar_search.py, abstract_backfill.py, citation_counts.py
 │   ├── models/          Pydantic request/response schemas
 │   ├── tools/           MCP tool definitions (FastMCP)
 │   ├── scripts/         Operator CLIs: user setup, backfill_abstracts.py, vectors_*.py,
@@ -186,6 +187,10 @@ PAPER_FEED_CONTACT=                     # added to the User-Agent sent to arXiv 
 
 # Abstract backfill (.specs/021_abstract_backfill.md)
 ABSTRACT_BACKFILL_CONTACT=              # e-mail or URL for the User-Agent / mailto of OpenAlex, Crossref, ...
+
+# Citation counts (.specs/022_citation_counts.md)
+CITATION_COUNTS=1                       # 0 turns the background refresher off
+OPENALEX_API_KEY=                       # optional free key: $1/day OpenAlex budget instead of a shared $0.10
 
 # Corporate network (optional)
 SSL_VERIFY=true

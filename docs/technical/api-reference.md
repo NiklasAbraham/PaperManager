@@ -500,6 +500,8 @@ POST /search/similar
 | `POST` | `/backfill/claims` | Bulk claim extraction |
 | `POST` | `/backfill/embeddings` | Bulk legacy `Paper.embedding` generation (needs `LITELLM_EMBED_MODEL`) |
 | `POST` | `/backfill/abstracts` | Fill missing abstracts by DOI from OpenAlex, Semantic Scholar, arXiv and Crossref. Body `{dry_run (default true), limit (1-500, default 100), include_stubs, sources, title_search}`; 409 while one runs; returns counts, per-source statistics and up to 50 sample ids, no titles. All `/backfill/*` routes are admin only. See [Abstract backfill](../user-guide/abstract-backfill.md) |
+| `POST` | `/backfill/citations` | Look up citation counts (OpenAlex, Semantic Scholar) of papers never counted or counted more than `stale_days` ago. Body `{dry_run (default true), limit (1-3000, default 500), stale_days (30), all, title_search, title_limit (100)}`; 409 while a run or a background pass holds the lock; returns counts, per-source statistics, errors and up to 50 `{id, outcome, count}` samples. See [Citation counts](../user-guide/citation-counts.md) |
+| `GET` | `/backfill/citations` | `{papers, with_count, checked, last_pass, refresher}` |
 
 ---
 

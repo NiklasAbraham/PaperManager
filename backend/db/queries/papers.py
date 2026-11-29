@@ -248,7 +248,11 @@ def create_paper(driver: Driver, data: dict) -> dict:
             "CREATE (p:Paper $props) RETURN p",
             props=props,
         )
-        return dict(result.single()["p"])
+        created = dict(result.single()["p"])
+    from services.citation_counts import nudge
+
+    nudge()  # the citation-count refresher counts the new paper within a minute
+    return created
 
 
 def get_paper(driver: Driver, paper_id: str) -> dict | None:

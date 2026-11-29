@@ -83,6 +83,9 @@ services:
       - PAPER_FEED_CONTACT=${PAPER_FEED_CONTACT:-}
       # Contact for the abstract backfill's User-Agent (docs/user-guide/abstract-backfill.md).
       - ABSTRACT_BACKFILL_CONTACT=${ABSTRACT_BACKFILL_CONTACT:-}
+      # Citation counts from OpenAlex / Semantic Scholar (docs/user-guide/citation-counts.md).
+      - CITATION_COUNTS=${CITATION_COUNTS:-1}
+      - OPENALEX_API_KEY=${OPENALEX_API_KEY:-}
       # Vector store and embedding model (.specs/019_vector_store.md); data on backend_data:/data.
       - VECTOR_STORE=${VECTOR_STORE:-exact}
       - EMBED_MODEL=${EMBED_MODEL:-}

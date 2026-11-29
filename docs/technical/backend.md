@@ -45,7 +45,7 @@ backend/
 │   ├── stats.py             # GET /stats
 │   ├── cypher.py            # Cypher schema / assist / run / node-delete endpoints (admin only)
 │   ├── export.py            # BibTeX export
-│   ├── backfill.py          # Bulk enrichment (topics, summaries, figures, claims, embeddings) and /backfill/abstracts
+│   ├── backfill.py          # Bulk enrichment (topics, summaries, figures, claims, embeddings), /backfill/abstracts, /backfill/citations
 │   ├── similar.py           # POST /search/similar, GET /search/similar/{id}
 │   ├── feed.py              # /feed/*: optional paper feed (404 unless PAPER_FEED=true)
 │   ├── knowledge_chat.py    # Multi-paper chat (SSE)
@@ -86,6 +86,7 @@ backend/
 │   ├── embeddings.py        # Legacy Paper.embedding via LiteLLM (LITELLM_EMBED_MODEL, off by default)
 │   ├── similar_search.py    # Nearest papers to a text or a paper over the library and feed vectors
 │   ├── abstract_backfill.py # Fill missing abstracts from OpenAlex / Semantic Scholar / arXiv / Crossref
+│   ├── citation_counts.py   # Citation counts from OpenAlex / Semantic Scholar, hourly refresher thread
 │   ├── feed/                # Optional paper feed: sources, store (feed.sqlite), model, ranking, pipeline
 │   ├── person_enrichment.py # Enrich Person nodes with affiliation / S2 data
 │   ├── web_search.py        # Web search for research gaps and synthesis
@@ -182,6 +183,7 @@ Runs on startup. Creates:
 | `embeddings.py` | Legacy embedding for `Paper.embedding` through the LiteLLM embeddings API (`LITELLM_EMBED_MODEL`, empty = off) |
 | `similar_search.py` | Find papers like a text or a paper: embeds as a document, searches the `library` and `feed` namespaces, applies the user's visibility, merges by score (`.specs/020_similar_search.md`) |
 | `abstract_backfill.py` | Fills missing abstracts of papers that have a DOI from OpenAlex, Semantic Scholar, arXiv and Crossref with a title check; `abstract_source` and `abstract_fetched_at` on the paper; used by `scripts/backfill_abstracts.py` and `POST /backfill/abstracts` (`.specs/021_abstract_backfill.md`) |
+| `citation_counts.py` | Citation counts by DOI (OpenAlex batches, Semantic Scholar for arXiv and misses, the larger count for preprints) and by strict title match for papers without a DOI; `citation_count`, `citation_count_source`, `citation_count_updated_at`, `citation_count_checked_at` on the paper; background thread started in the lifespan and nudged by `create_paper`; `scripts/backfill_citations.py` and `/backfill/citations` ([citation counts](../user-guide/citation-counts.md)) |
 | `feed/` | Optional paper feed, inert unless `PAPER_FEED=true`: `sources.py` arXiv and bioRxiv / medRxiv fetchers, `store.py` the SQLite sidecar (`PAPER_FEED_DIR/feed.sqlite`), `library.py` the user's signals, `model.py` numpy logistic regression, `ranking.py` the digest, `pipeline.py` the refresh thread (`.specs/018_paper_feed.md`) |
 | `person_enrichment.py` | Enrich Person nodes with affiliations and Semantic Scholar author data |
 | `web_search.py` | Web search helper used by research gaps and synthesis endpoints |

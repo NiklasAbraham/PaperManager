@@ -106,6 +106,12 @@ async def lifespan(app: FastAPI):
             start_feed()
     except Exception as exc:  # noqa: BLE001 — the feed must never block startup
         log.warning("Paper feed thread not started: %s", exc)
+    # Look up and refresh citation counts in the background (CITATION_COUNTS, on by default).
+    try:
+        from services.citation_counts import start_background as start_citations
+        start_citations()
+    except Exception as exc:  # noqa: BLE001 — citation counts must never block startup
+        log.warning("Citation count refresher not started: %s", exc)
     yield
     log.info("PaperManager backend shutting down")
 

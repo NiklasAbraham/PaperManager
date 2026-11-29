@@ -110,6 +110,7 @@ nav:
     - Health: user-guide/health.md
     - Switching the embedding model: user-guide/switching-the-embedding-model.md
     - Fill missing abstracts: user-guide/abstract-backfill.md
+    - Citation counts: user-guide/citation-counts.md
   - Technical reference:
     - Architecture: technical/architecture.md
     - Backend: technical/backend.md

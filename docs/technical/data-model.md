@@ -22,7 +22,10 @@ The central entity. Every ingested paper, book, or lecture deck is a `Paper` nod
 | `summary` | string | AI-generated summary (Claude Opus) |
 | `raw_text` | string | Full extracted PDF text (stripped from API responses) |
 | `drive_file_id` | string | Google Drive file ID for the PDF |
-| `citation_count` | integer | From Semantic Scholar |
+| `citation_count` | integer | Times cited, from OpenAlex or Semantic Scholar ([citation counts](../user-guide/citation-counts.md)) |
+| `citation_count_source` | string | `openalex` or `semanticscholar` |
+| `citation_count_updated_at` | datetime string | ISO UTC time the count was written |
+| `citation_count_checked_at` | datetime string | ISO UTC time of the last lookup, found or not; due again after 30 days |
 | `metadata_source` | string | How metadata was obtained (see below) |
 | `reading_status` | string | `"unread"` / `"reading"` / `"read"` |
 | `rating` | integer | 1–5 star rating |

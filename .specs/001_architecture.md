@@ -50,7 +50,7 @@ This means every capability is available both via HTTP (browser) and via MCP too
 | `stats.py` | `/stats` | Library statistics |
 | `cypher.py` | `/cypher` | Cypher schema, AI assist, raw run, node delete (admin only; the UI is the Graph page query panel, `/cypher` redirects to `/graph?view=query`) |
 | `export.py` | `/export` | BibTeX export |
-| `backfill.py` | `/backfill` | Bulk enrichment (topics, summaries, figures, claims, embeddings) and `POST /backfill/abstracts` (missing abstracts by DOI, `021_abstract_backfill.md`) |
+| `backfill.py` | `/backfill` | Bulk enrichment (topics, summaries, figures, claims, embeddings) and `POST /backfill/abstracts` (missing abstracts by DOI, `021_abstract_backfill.md`), `/backfill/citations` (citation counts, `022_citation_counts.md`) |
 | `knowledge_chat.py` | `/knowledge-chat` | Multi-paper chat with SSE streaming |
 | `figures.py` | `/papers/{id}/figures` | Figure extraction + image serving + vision chat |
 | `bulk_import.py` | `/papers/bulk-import` | Bulk JSON import with SSE progress |
@@ -93,6 +93,7 @@ This means every capability is available both via HTTP (browser) and via MCP too
 | `feed/` | Optional paper feed: sources, SQLite store, per-user logistic regression, refresh thread (`018_paper_feed.md`) |
 | `similar_search.py` | Visibility-aware nearest-neighbour search over the `library` and `feed` namespaces |
 | `abstract_backfill.py` | Fills missing abstracts from OpenAlex, Semantic Scholar, arXiv and Crossref |
+| `citation_counts.py` | Citation counts from OpenAlex and Semantic Scholar, refreshed by a background thread |
 | `person_enrichment.py` | Enrich Person nodes with affiliations and S2 author data |
 | `web_search.py` | Web search helper for research gaps and synthesis |
 | `auth.py` | JWT generation/validation, password hashing, user auth |

@@ -233,3 +233,46 @@ def backfill_abstracts(body: AbstractBackfillRequest | None = None):
     finally:
         _abstracts_lock.release()
     return abstract_backfill.summarize_for_api(report)
+
+
+# Like the abstracts route: synchronous, so one request is bounded. The background refresher and
+# scripts/backfill_citations.py cover the whole library.
+CITATIONS_ROUTE_DEFAULT_LIMIT = 500
+CITATIONS_ROUTE_MAX_LIMIT = 3000
+
+
+class CitationBackfillRequest(BaseModel):
+    dry_run: bool = True
+    limit: int | None = Field(None, ge=1, le=CITATIONS_ROUTE_MAX_LIMIT)
+    stale_days: int = Field(30, ge=0, le=3650)
+    all: bool = False
+    title_search: bool = False
+    title_limit: int = Field(100, ge=0, le=1000)
+
+
+@router.post("/citations")
+def backfill_citations(body: CitationBackfillRequest | None = None):
+    """Look up citation counts (OpenAlex, Semantic Scholar) of papers never counted or counted more
+    than ``stale_days`` ago. Dry run unless ``dry_run`` is false; returns counts, per-source
+    statistics, errors and at most 50 ``{id, outcome, count}`` samples."""
+    from services import citation_counts
+
+    body = body or CitationBackfillRequest()
+    if not citation_counts.run_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A citation count run is already going")
+    try:
+        report = citation_counts.run(
+            get_driver(), dry_run=body.dry_run, limit=body.limit or CITATIONS_ROUTE_DEFAULT_LIMIT,
+            stale_days=body.stale_days, all_papers=body.all, title_search=body.title_search,
+            title_limit=body.title_limit)
+    finally:
+        citation_counts.run_lock.release()
+    return citation_counts.summarize_for_api(report)
+
+
+@router.get("/citations")
+def citation_status():
+    """How many papers have a count, how many were looked up, and the last background pass."""
+    from services import citation_counts
+
+    return {**citation_counts.stats(get_driver()), "refresher": citation_counts.enabled()}

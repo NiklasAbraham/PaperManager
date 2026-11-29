@@ -17,6 +17,7 @@ import OnboardingModal from "../components/OnboardingModal";
 import { useAppSettings } from "../contexts/SettingsContext";
 import { notify } from "../lib/notify";
 import { fastModelLabel, instanceInfo } from "../lib/instance";
+import { citationSourceLine, citationsPerYear } from "../lib/citations";
 import type { ReferenceImportJob } from "../api/client";
 import type { Paper, Person, Topic, Tag, Reference, Figure, PaperTable, GraphData, ParsedMeta, T_IngestOut, Claim, RelatedPaper, Annotation, AnnotationColor, Concept, ConceptsBackend, ConceptGeneration } from "../types";
 
@@ -1735,7 +1736,16 @@ export default function PaperDetail() {
                     {paper.citation_count != null && (
                       <div>
                         <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Citations</p>
-                        <p className="text-xs text-gray-600">{paper.citation_count.toLocaleString()}</p>
+                        <p className="text-xs text-gray-600">
+                          {paper.citation_count.toLocaleString()}
+                          {citationsPerYear(paper.citation_count, paper.year) != null &&
+                            ` · ${citationsPerYear(paper.citation_count, paper.year)!.toLocaleString()} per year`}
+                        </p>
+                        {citationSourceLine(paper.citation_count_source, paper.citation_count_updated_at) && (
+                          <p className="text-[10px] text-gray-400">
+                            {citationSourceLine(paper.citation_count_source, paper.citation_count_updated_at)}
+                          </p>
+                        )}
                       </div>
                     )}
                     {paper.metadata_source && (

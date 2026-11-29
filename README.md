@@ -161,6 +161,7 @@ The full docs are at **[niklasabraham.github.io/PaperManager](https://niklasabra
 | [Similar papers](docs/user-guide/similar-search.md) | |
 | [Switching the embedding model](docs/user-guide/switching-the-embedding-model.md) | |
 | [Fill missing abstracts](docs/user-guide/abstract-backfill.md) | |
+| [Citation counts](docs/user-guide/citation-counts.md) | |
 | [Hosting your own](docs/self_hosting.md) | |
 
 Developer context for working on the code (also used by coding agents) lives in [`.specs/`](.specs/):
@@ -172,7 +173,7 @@ Developer context for working on the code (also used by coding agents) lives in 
 [search](.specs/012_search.md), [tokens](.specs/013_tokens.md), [reports](.specs/014_reports.md),
 [suggestions](.specs/015_suggestions.md), [health](.specs/016_health.md),
 [paper feed](.specs/018_paper_feed.md), [vector store](.specs/019_vector_store.md),
-[similar papers](.specs/020_similar_search.md), [abstract backfill](.specs/021_abstract_backfill.md).
+[similar papers](.specs/020_similar_search.md), [abstract backfill](.specs/021_abstract_backfill.md), [citation counts](.specs/022_citation_counts.md).
 
 ---
 
