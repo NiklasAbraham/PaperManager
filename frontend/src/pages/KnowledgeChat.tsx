@@ -27,6 +27,7 @@ import { TurnSources } from "../components/kchat/TurnSources";
 import { applyEvent, type ChatEvent, type SavedMessage, type TraceStep } from "../components/kchat/types";
 import "../components/kchat/kchat.css";
 import SuggestionChip from "../components/insights/SuggestionChip";
+import SaveToWiki from "../components/wiki/SaveToWiki";
 import type { SuggestionOut } from "../api/insights";
 import { useAppSettings } from "../contexts/SettingsContext";
 import { CHAT_MODEL_LABELS, useChatModels, type ChatModel } from "../lib/chatModels";
@@ -167,8 +168,10 @@ const ForkIcon = () => (
 );
 
 /** An answer: its library steps, its sections with their concept cards, and a footer of sources and actions. */
-function Answer({ item, onPaper, onFigure, onVisualise, onRepair, onRetry }: {
+function Answer({ item, onPaper, onFigure, onVisualise, onRepair, onRetry, question = "" }: {
   item: AnswerItem;
+  /** The question this answers: the title when the answer is saved to a project wiki. */
+  question?: string;
   onPaper: (p: MessagePaper) => void;
   onFigure: (src: string, caption: string) => void;
   /** Given for the last answer of the conversation when it failed or was stopped. */
@@ -248,6 +251,10 @@ function Answer({ item, onPaper, onFigure, onVisualise, onRepair, onRetry }: {
               title="Find the ideas in this answer a picture would explain and make interactive cards for them">
               {running ? "visualising…" : item.concepts?.length ? "↻ visualise again" : "✦ Visualise"}
             </button>
+          )}
+          {item.id && !item.error && (
+            <SaveToWiki title={question.replace(/@\w+:(?:"[^"]*"|'[^']*'|\S+)\s*/g, "").trim().slice(0, 200) || "Chat answer"}
+              markdown={item.text} origin="chat" originId={item.id} buttonClassName="kc-mini" />
           )}
           <button type="button" className="kc-mini" onClick={copy}>{copied ? "copied" : "copy"}</button>
         </div>
@@ -636,7 +643,7 @@ export default function KnowledgeChat() {
                   </div>
                 </div>
               )}
-              {items.map((it) => {
+              {items.map((it, index) => {
                 if (it.kind === "system") {
                   return <div key={it.key} className="kc-note kc-compacted">Earlier turns compacted into working memory.</div>;
                 }
@@ -662,7 +669,8 @@ export default function KnowledgeChat() {
                 const canRetry = last && !running && !it.streaming && !it.reconnecting && !!(it.error || it.stopped) && items.length >= 2 && items[items.length - 2].kind === "user";
                 return (
                   <Answer key={it.key} item={it} onPaper={openPaper} onFigure={links.openFigure} onVisualise={visualise} onRepair={repair}
-                    onRetry={canRetry ? retryLast : undefined} />
+                    onRetry={canRetry ? retryLast : undefined}
+                    question={index > 0 && items[index - 1].kind === "user" ? items[index - 1].text : ""} />
                 );
               })}
               {running && status && <div className="kc-working"><span className="kc-spinner" /> {status}</div>}

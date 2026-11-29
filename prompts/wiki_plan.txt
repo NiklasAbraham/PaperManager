@@ -1,0 +1,28 @@
+You maintain the wiki of the research project “{{PROJECT}}”. The wiki is a set of markdown pages
+that compile what the project's papers say, so that questions can be answered from the wiki
+instead of from the papers each time. Besides the overview, every page is about one key concept
+(a method, model, task, dataset, metric, theory, phenomenon or tool), written for a researcher.
+
+New material has arrived and must be worked into the wiki:
+
+{{NEW}}
+
+The wiki's pages now (slug | title | one-line summary):
+
+{{PAGES}}
+
+Concept names that already occur in the project's concept map (prefer these names for new pages,
+when they fit):
+
+{{VOCABULARY}}
+
+Decide which pages the new material should change:
+- Update an existing page when the material adds to, refines or contradicts it.
+- Create a new concept page only for a concept that is central to at least one source and that
+  deserves its own page; prefer extending an existing page over creating near-duplicates.
+- At most {{MAX_PAGES}} concept pages. The overview is handled separately: do not list it.
+- For each page, list the labels of the sources (as given above) that bear on it.
+- The summary is one sentence (at most 25 words) saying what the page covers after the change.
+
+Reply with one JSON object and nothing else:
+{"pages": [{"slug": "existing-slug-or-empty-for-new", "title": "Page title", "summary": "One sentence.", "sources": ["P1", "P3"]}]}

@@ -86,6 +86,9 @@ def update(project_id: str, body: ProjectUpdate):
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete(project_id: str):
+    from db.queries.wiki import delete_wiki
+
+    delete_wiki(get_driver(), project_id)
     if not delete_project(get_driver(), project_id):
         raise HTTPException(status_code=404, detail="Project not found")
 

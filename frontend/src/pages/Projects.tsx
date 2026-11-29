@@ -476,6 +476,12 @@ export default function Projects() {
                   >
                     Concept map
                   </Link>
+                  <Link
+                    to={`/projects/${selected.id}/wiki`}
+                    className="text-xs px-3 py-1.5 bg-white border border-gray-200 text-gray-600 rounded-lg hover:border-violet-300 hover:text-violet-700 transition-colors font-medium"
+                  >
+                    Wiki
+                  </Link>
 
                   {/* View in library */}
                   <Link

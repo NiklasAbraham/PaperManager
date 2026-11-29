@@ -33,6 +33,7 @@ const Graph         = lazy(() => import("./pages/Graph"));
 const KnowledgeChat = lazy(() => import("./pages/KnowledgeChat"));
 const IdeogramChat  = lazy(() => import("./pages/IdeogramChat"));
 const ConceptMap    = lazy(() => import("./pages/ConceptMap"));
+const ProjectWiki   = lazy(() => import("./pages/ProjectWiki"));
 // Tokens, reports, suggestions, system health (.specs/013-016)
 const Tokens        = lazy(() => import("./pages/Tokens"));
 const Reports       = lazy(() => import("./pages/Reports"));
@@ -81,6 +82,8 @@ function AppLayout() {
                 <Route path="/people" element={<People />} />
                 <Route path="/projects" element={<Projects />} />
                 <Route path="/projects/:id/map" element={<Suspense fallback={<div className="p-8 text-sm text-gray-400">Loading concept map…</div>}><ConceptMap /></Suspense>} />
+                <Route path="/projects/:id/wiki" element={<Suspense fallback={<div className="p-8 text-sm text-gray-400">Loading wiki…</div>}><ProjectWiki /></Suspense>} />
+                <Route path="/projects/:id/wiki/:slug" element={<Suspense fallback={<div className="p-8 text-sm text-gray-400">Loading wiki…</div>}><ProjectWiki /></Suspense>} />
                 <Route path="/venues" element={<Venues />} />
                 <Route path="/conferences" element={<Conferences />} />
                 <Route path="/conferences/:key" element={<Conferences />} />

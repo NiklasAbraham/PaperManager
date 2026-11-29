@@ -201,6 +201,12 @@ Named user for auth and conversation attribution.
 Extracted table from a PDF.
 `id`, `paper_id`, `table_number`, `caption`, `markdown_content`, `page_number`, `created_at`
 
+### Wiki, WikiPage, WikiInbox
+A project's LLM-written wiki (`.specs/018_wiki.md`). `Wiki` holds the job state, owner and model;
+`WikiPage` (`id`, `project_id`, `slug`, `kind` index/overview/concept/log, `title`, `summary`,
+`markdown`, `previous_markdown`, `human_edited_at`, `edited_by`, timestamps) one page;
+`WikiInbox` a chat answer or report waiting to be filed in.
+
 ---
 
 ## Relationships
@@ -245,6 +251,11 @@ Extracted table from a PDF.
 | `IN_PROJECT` | Paper → Project |
 | `MEMBER_OF` | User → Project |
 | `RELATED_TO` | Project ↔ Project (bidirectional) |
+| `HAS_WIKI` | Project → Wiki |
+| `HAS_PAGE` / `HAS_INBOX` | Wiki → WikiPage / WikiInbox |
+| `INGESTED` | Wiki → Paper (`at`: compiled into the wiki) |
+| `CITES_PAPER` | WikiPage → Paper (also Report → Paper) |
+| `LINKS_TO` | WikiPage → WikiPage (`[[wikilinks]]`) |
 
 ### Blogs
 | Rel | Direction |
@@ -269,7 +280,7 @@ Extracted table from a PDF.
 
 ## Constraints (Uniqueness)
 
-Paper.id, Person.id, Topic.id, Topic.name, Tag.id, Tag.name, Note.id, Project.id, Figure.id, Annotation.id, Blog.id, BlogPost.id, Conversation.id, Message.id, User.id, User.name, Claim.id, Table.id, Venue.id
+Paper.id, Person.id, Topic.id, Topic.name, Tag.id, Tag.name, Note.id, Project.id, Figure.id, Annotation.id, Blog.id, BlogPost.id, Conversation.id, Message.id, User.id, User.name, Claim.id, Table.id, Venue.id, WikiPage.id, (WikiPage.project_id, WikiPage.slug)
 
 ---
 

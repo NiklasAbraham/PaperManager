@@ -304,8 +304,9 @@ def _stream(body: KnowledgeChatRequest) -> Generator[str, None, None]:
     yield _sse({"type": "step", "description": "Parsing @mentions in your question",
                 "cypher": None, "count": len(mentions)})
 
-    # Step 2: fetch papers per mention
+    # Step 2: fetch papers per mention (a project mention also brings the project's wiki)
     papers_by_id: dict[str, dict] = {}
+    wiki_blocks: list[str] = []
     with driver.session() as session:
         if mentions:
             for mtype, mval in mentions:
@@ -325,6 +326,23 @@ def _stream(body: KnowledgeChatRequest) -> Generator[str, None, None]:
                 for p in papers:
                     if p["id"] not in papers_by_id:
                         papers_by_id[p["id"]] = p
+                if mtype == "project":
+                    from services.wiki.context import wiki_context
+
+                    for wiki in wiki_context(driver, mval, body.question):
+                        wiki_blocks.append(wiki["block"])
+                        step = {
+                            "type": "step",
+                            "kind": "scope",
+                            "description": f"Reading the wiki of project '{wiki['project_name']}' "
+                                           f"({len(wiki['pages'])} pages)",
+                            "cypher": None,
+                            "count": len(wiki["pages"]),
+                            "tool": "mention",
+                            "input": {"type": "wiki", "value": wiki["project_name"], "pages": wiki["pages"]},
+                        }
+                        trace.append(step)
+                        yield _sse(step)
         else:
             step = {
                 "type": "step",
@@ -364,6 +382,8 @@ def _stream(body: KnowledgeChatRequest) -> Generator[str, None, None]:
         open(__import__("pathlib").Path(__file__).parent.parent.parent / "prompts" /
              "knowledge_chat_system.txt").read()
     ) + 200  # buffer for papers_block header
+    wiki_block = "\n\n".join(wiki_blocks)
+    sys_tokens += estimate_tokens(wiki_block)
 
     history_tokens = sum(estimate_tokens(m.content) for m in body.history)
     question_tokens = estimate_tokens(body.question)
@@ -457,6 +477,7 @@ def _stream(body: KnowledgeChatRequest) -> Generator[str, None, None]:
                 model=body.model,
                 use_web=body.use_web,
                 driver=driver,
+                wiki_block=wiki_block,
             ), question=body.question, conversation_id=conv_id)
             for event in model_events:
                 if stop.is_set():
