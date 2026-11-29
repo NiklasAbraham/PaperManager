@@ -1061,6 +1061,29 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/citation-counts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Citation counts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1626,7 +1649,7 @@
 <a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   ├── stats.py             # GET /stats
 <a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│   ├── cypher.py            # Cypher schema / assist / run / node-delete endpoints (admin only)
 <a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   ├── export.py            # BibTeX export
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── backfill.py          # Bulk enrichment (topics, summaries, figures, claims, embeddings) and /backfill/abstracts
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── backfill.py          # Bulk enrichment (topics, summaries, figures, claims, embeddings), /backfill/abstracts, /backfill/citations
 <a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── similar.py           # POST /search/similar, GET /search/similar/{id}
 <a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   ├── feed.py              # /feed/*: optional paper feed (404 unless PAPER_FEED=true)
 <a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   ├── knowledge_chat.py    # Multi-paper chat (SSE)
@@ -1667,49 +1690,50 @@
 <a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>│   ├── embeddings.py        # Legacy Paper.embedding via LiteLLM (LITELLM_EMBED_MODEL, off by default)
 <a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>│   ├── similar_search.py    # Nearest papers to a text or a paper over the library and feed vectors
 <a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>│   ├── abstract_backfill.py # Fill missing abstracts from OpenAlex / Semantic Scholar / arXiv / Crossref
-<a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>│   ├── feed/                # Optional paper feed: sources, store (feed.sqlite), model, ranking, pipeline
-<a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>│   ├── person_enrichment.py # Enrich Person nodes with affiliation / S2 data
-<a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>│   ├── web_search.py        # Web search for research gaps and synthesis
-<a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>│   ├── usage/               # Token ledger: SDK hooks, SQLite store, price table
-<a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>│   ├── reports/             # Report pipeline, retrieval, rendering, job runner
-<a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>│   ├── library_search/      # Ranked search engine, query parser, ranking, result cache
-<a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>│   ├── vectorstore/         # Embedding vectors: namespaces, manifest, exact + optional LanceDB backend
-<a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>│   ├── cypher_result.py     # Cypher result -&gt; table rows + graph nodes/links
-<a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>│   ├── suggestions.py       # Chat suggestion filter and recording
-<a id="__codelineno-0-89" name="__codelineno-0-89" href="#__codelineno-0-89"></a>│   ├── system_health.py     # Health checks (cached per check)
-<a id="__codelineno-0-90" name="__codelineno-0-90" href="#__codelineno-0-90"></a>│   └── heartbeat.py         # Heartbeats of background threads
-<a id="__codelineno-0-91" name="__codelineno-0-91" href="#__codelineno-0-91"></a>│
-<a id="__codelineno-0-92" name="__codelineno-0-92" href="#__codelineno-0-92"></a>├── models/
-<a id="__codelineno-0-93" name="__codelineno-0-93" href="#__codelineno-0-93"></a>│   └── schemas.py           # Pydantic request/response models
-<a id="__codelineno-0-94" name="__codelineno-0-94" href="#__codelineno-0-94"></a>│
-<a id="__codelineno-0-95" name="__codelineno-0-95" href="#__codelineno-0-95"></a>├── tools/                   # MCP tool definitions
-<a id="__codelineno-0-96" name="__codelineno-0-96" href="#__codelineno-0-96"></a>│   ├── paper_tools.py
-<a id="__codelineno-0-97" name="__codelineno-0-97" href="#__codelineno-0-97"></a>│   ├── note_tools.py
-<a id="__codelineno-0-98" name="__codelineno-0-98" href="#__codelineno-0-98"></a>│   ├── tag_tools.py
-<a id="__codelineno-0-99" name="__codelineno-0-99" href="#__codelineno-0-99"></a>│   ├── person_tools.py
-<a id="__codelineno-0-100" name="__codelineno-0-100" href="#__codelineno-0-100"></a>│   ├── project_tools.py
-<a id="__codelineno-0-101" name="__codelineno-0-101" href="#__codelineno-0-101"></a>│   ├── ai_tools.py
-<a id="__codelineno-0-102" name="__codelineno-0-102" href="#__codelineno-0-102"></a>│   └── similarity_tools.py  # find_similar_papers, papers_like
-<a id="__codelineno-0-103" name="__codelineno-0-103" href="#__codelineno-0-103"></a>│
-<a id="__codelineno-0-104" name="__codelineno-0-104" href="#__codelineno-0-104"></a>├── tests/
-<a id="__codelineno-0-105" name="__codelineno-0-105" href="#__codelineno-0-105"></a>│   └── ...
-<a id="__codelineno-0-106" name="__codelineno-0-106" href="#__codelineno-0-106"></a>│
-<a id="__codelineno-0-107" name="__codelineno-0-107" href="#__codelineno-0-107"></a>├── prompts/                 # Prompt templates (loaded fresh each call)
-<a id="__codelineno-0-108" name="__codelineno-0-108" href="#__codelineno-0-108"></a>│   ├── summary.txt
-<a id="__codelineno-0-109" name="__codelineno-0-109" href="#__codelineno-0-109"></a>│   ├── topics.txt
-<a id="__codelineno-0-110" name="__codelineno-0-110" href="#__codelineno-0-110"></a>│   ├── chat_system.txt
-<a id="__codelineno-0-111" name="__codelineno-0-111" href="#__codelineno-0-111"></a>│   ├── knowledge_chat_system.txt
-<a id="__codelineno-0-112" name="__codelineno-0-112" href="#__codelineno-0-112"></a>│   ├── figure_captions.txt
-<a id="__codelineno-0-113" name="__codelineno-0-113" href="#__codelineno-0-113"></a>│   ├── author_affiliations.txt
-<a id="__codelineno-0-114" name="__codelineno-0-114" href="#__codelineno-0-114"></a>│   ├── claims.txt
-<a id="__codelineno-0-115" name="__codelineno-0-115" href="#__codelineno-0-115"></a>│   ├── synthesis.txt
-<a id="__codelineno-0-116" name="__codelineno-0-116" href="#__codelineno-0-116"></a>│   ├── research_gaps.txt
-<a id="__codelineno-0-117" name="__codelineno-0-117" href="#__codelineno-0-117"></a>│   ├── chapter_summary.txt
-<a id="__codelineno-0-118" name="__codelineno-0-118" href="#__codelineno-0-118"></a>│   ├── chapter_chat_system.txt
-<a id="__codelineno-0-119" name="__codelineno-0-119" href="#__codelineno-0-119"></a>│   ├── literature_search_keywords.txt
-<a id="__codelineno-0-120" name="__codelineno-0-120" href="#__codelineno-0-120"></a>│   └── merge_scan.txt
-<a id="__codelineno-0-121" name="__codelineno-0-121" href="#__codelineno-0-121"></a>│
-<a id="__codelineno-0-122" name="__codelineno-0-122" href="#__codelineno-0-122"></a>└── requirements.txt
+<a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>│   ├── citation_counts.py   # Citation counts from OpenAlex / Semantic Scholar, hourly refresher thread
+<a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>│   ├── feed/                # Optional paper feed: sources, store (feed.sqlite), model, ranking, pipeline
+<a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>│   ├── person_enrichment.py # Enrich Person nodes with affiliation / S2 data
+<a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>│   ├── web_search.py        # Web search for research gaps and synthesis
+<a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>│   ├── usage/               # Token ledger: SDK hooks, SQLite store, price table
+<a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>│   ├── reports/             # Report pipeline, retrieval, rendering, job runner
+<a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>│   ├── library_search/      # Ranked search engine, query parser, ranking, result cache
+<a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>│   ├── vectorstore/         # Embedding vectors: namespaces, manifest, exact + optional LanceDB backend
+<a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>│   ├── cypher_result.py     # Cypher result -&gt; table rows + graph nodes/links
+<a id="__codelineno-0-89" name="__codelineno-0-89" href="#__codelineno-0-89"></a>│   ├── suggestions.py       # Chat suggestion filter and recording
+<a id="__codelineno-0-90" name="__codelineno-0-90" href="#__codelineno-0-90"></a>│   ├── system_health.py     # Health checks (cached per check)
+<a id="__codelineno-0-91" name="__codelineno-0-91" href="#__codelineno-0-91"></a>│   └── heartbeat.py         # Heartbeats of background threads
+<a id="__codelineno-0-92" name="__codelineno-0-92" href="#__codelineno-0-92"></a>│
+<a id="__codelineno-0-93" name="__codelineno-0-93" href="#__codelineno-0-93"></a>├── models/
+<a id="__codelineno-0-94" name="__codelineno-0-94" href="#__codelineno-0-94"></a>│   └── schemas.py           # Pydantic request/response models
+<a id="__codelineno-0-95" name="__codelineno-0-95" href="#__codelineno-0-95"></a>│
+<a id="__codelineno-0-96" name="__codelineno-0-96" href="#__codelineno-0-96"></a>├── tools/                   # MCP tool definitions
+<a id="__codelineno-0-97" name="__codelineno-0-97" href="#__codelineno-0-97"></a>│   ├── paper_tools.py
+<a id="__codelineno-0-98" name="__codelineno-0-98" href="#__codelineno-0-98"></a>│   ├── note_tools.py
+<a id="__codelineno-0-99" name="__codelineno-0-99" href="#__codelineno-0-99"></a>│   ├── tag_tools.py
+<a id="__codelineno-0-100" name="__codelineno-0-100" href="#__codelineno-0-100"></a>│   ├── person_tools.py
+<a id="__codelineno-0-101" name="__codelineno-0-101" href="#__codelineno-0-101"></a>│   ├── project_tools.py
+<a id="__codelineno-0-102" name="__codelineno-0-102" href="#__codelineno-0-102"></a>│   ├── ai_tools.py
+<a id="__codelineno-0-103" name="__codelineno-0-103" href="#__codelineno-0-103"></a>│   └── similarity_tools.py  # find_similar_papers, papers_like
+<a id="__codelineno-0-104" name="__codelineno-0-104" href="#__codelineno-0-104"></a>│
+<a id="__codelineno-0-105" name="__codelineno-0-105" href="#__codelineno-0-105"></a>├── tests/
+<a id="__codelineno-0-106" name="__codelineno-0-106" href="#__codelineno-0-106"></a>│   └── ...
+<a id="__codelineno-0-107" name="__codelineno-0-107" href="#__codelineno-0-107"></a>│
+<a id="__codelineno-0-108" name="__codelineno-0-108" href="#__codelineno-0-108"></a>├── prompts/                 # Prompt templates (loaded fresh each call)
+<a id="__codelineno-0-109" name="__codelineno-0-109" href="#__codelineno-0-109"></a>│   ├── summary.txt
+<a id="__codelineno-0-110" name="__codelineno-0-110" href="#__codelineno-0-110"></a>│   ├── topics.txt
+<a id="__codelineno-0-111" name="__codelineno-0-111" href="#__codelineno-0-111"></a>│   ├── chat_system.txt
+<a id="__codelineno-0-112" name="__codelineno-0-112" href="#__codelineno-0-112"></a>│   ├── knowledge_chat_system.txt
+<a id="__codelineno-0-113" name="__codelineno-0-113" href="#__codelineno-0-113"></a>│   ├── figure_captions.txt
+<a id="__codelineno-0-114" name="__codelineno-0-114" href="#__codelineno-0-114"></a>│   ├── author_affiliations.txt
+<a id="__codelineno-0-115" name="__codelineno-0-115" href="#__codelineno-0-115"></a>│   ├── claims.txt
+<a id="__codelineno-0-116" name="__codelineno-0-116" href="#__codelineno-0-116"></a>│   ├── synthesis.txt
+<a id="__codelineno-0-117" name="__codelineno-0-117" href="#__codelineno-0-117"></a>│   ├── research_gaps.txt
+<a id="__codelineno-0-118" name="__codelineno-0-118" href="#__codelineno-0-118"></a>│   ├── chapter_summary.txt
+<a id="__codelineno-0-119" name="__codelineno-0-119" href="#__codelineno-0-119"></a>│   ├── chapter_chat_system.txt
+<a id="__codelineno-0-120" name="__codelineno-0-120" href="#__codelineno-0-120"></a>│   ├── literature_search_keywords.txt
+<a id="__codelineno-0-121" name="__codelineno-0-121" href="#__codelineno-0-121"></a>│   └── merge_scan.txt
+<a id="__codelineno-0-122" name="__codelineno-0-122" href="#__codelineno-0-122"></a>│
+<a id="__codelineno-0-123" name="__codelineno-0-123" href="#__codelineno-0-123"></a>└── requirements.txt
 </code></pre></div>
 <hr />
 <h2 id="mainpy-app-entry-point">main.py — App Entry Point<a class="headerlink" href="#mainpy-app-entry-point" title="Permanent link">&para;</a></h2>
@@ -1802,6 +1826,10 @@
 <tr>
 <td><code>abstract_backfill.py</code></td>
 <td>Fills missing abstracts of papers that have a DOI from OpenAlex, Semantic Scholar, arXiv and Crossref with a title check; <code>abstract_source</code> and <code>abstract_fetched_at</code> on the paper; used by <code>scripts/backfill_abstracts.py</code> and <code>POST /backfill/abstracts</code> (<code>.specs/021_abstract_backfill.md</code>)</td>
+</tr>
+<tr>
+<td><code>citation_counts.py</code></td>
+<td>Citation counts by DOI (OpenAlex batches, Semantic Scholar for arXiv and misses, the larger count for preprints) and by strict title match for papers without a DOI; <code>citation_count</code>, <code>citation_count_source</code>, <code>citation_count_updated_at</code>, <code>citation_count_checked_at</code> on the paper; background thread started in the lifespan and nudged by <code>create_paper</code>; <code>scripts/backfill_citations.py</code> and <code>/backfill/citations</code> (<a href="../../user-guide/citation-counts/">citation counts</a>)</td>
 </tr>
 <tr>
 <td><code>feed/</code></td>

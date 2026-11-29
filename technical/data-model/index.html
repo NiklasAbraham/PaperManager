@@ -1061,6 +1061,29 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/citation-counts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Citation counts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2174,7 +2197,22 @@
 <tr>
 <td><code>citation_count</code></td>
 <td>integer</td>
-<td>From Semantic Scholar</td>
+<td>Times cited, from OpenAlex or Semantic Scholar (<a href="../../user-guide/citation-counts/">citation counts</a>)</td>
+</tr>
+<tr>
+<td><code>citation_count_source</code></td>
+<td>string</td>
+<td><code>openalex</code> or <code>semanticscholar</code></td>
+</tr>
+<tr>
+<td><code>citation_count_updated_at</code></td>
+<td>datetime string</td>
+<td>ISO UTC time the count was written</td>
+</tr>
+<tr>
+<td><code>citation_count_checked_at</code></td>
+<td>datetime string</td>
+<td>ISO UTC time of the last lookup, found or not; due again after 30 days</td>
 </tr>
 <tr>
 <td><code>metadata_source</code></td>

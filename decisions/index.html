@@ -1059,6 +1059,29 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/citation-counts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Citation counts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1755,6 +1778,30 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#citation-counts-nov-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      Citation counts (Nov 2026)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Citation counts (Nov 2026)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#openalex-by-doi-the-larger-count-for-preprints-semantic-scholar-for-titles" class="md-nav__link">
+    <span class="md-ellipsis">
+      OpenAlex by DOI, the larger count for preprints, Semantic Scholar for titles
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2175,6 +2222,30 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#citation-counts-nov-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      Citation counts (Nov 2026)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Citation counts (Nov 2026)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#openalex-by-doi-the-larger-count-for-preprints-semantic-scholar-for-titles" class="md-nav__link">
+    <span class="md-ellipsis">
+      OpenAlex by DOI, the larger count for preprints, Semantic Scholar for titles
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2340,6 +2411,17 @@ is low (jargon the model does not know), the lexical weight when the query is a 
 <h3 id="library-citations-as-a-prior">Library citations as a prior<a class="headerlink" href="#library-citations-as-a-prior" title="Permanent link">&para;</a></h3>
 <p>Among many papers matching "flow matching", the one most cited by the library's own papers is
 almost always the one meant. Scores are multiplied by <code>1 + 0.12 ln(1 + citing papers)</code>.</p>
+<h2 id="citation-counts-nov-2026">Citation counts (Nov 2026)<a class="headerlink" href="#citation-counts-nov-2026" title="Permanent link">&para;</a></h2>
+<h3 id="openalex-by-doi-the-larger-count-for-preprints-semantic-scholar-for-titles">OpenAlex by DOI, the larger count for preprints, Semantic Scholar for titles<a class="headerlink" href="#openalex-by-doi-the-larger-count-for-preprints-semantic-scholar-for-titles" title="Permanent link">&para;</a></h3>
+<p>Only 31 of 12,247 papers had a count: the Semantic Scholar metadata lookup was the only path that set
+it. OpenAlex answers 50 DOIs per call for $0.0001 of its daily usage budget, so the whole library costs
+two cents. For arXiv DOIs OpenAlex often keeps the preprint as its own work beside the journal version
+(Attention Is All You Need: 128,511 there, 205,716 at Semantic Scholar), so both are asked and the
+larger count wins; a version split only ever undercounts. Papers without a DOI are matched on
+Semantic Scholar's free title-match endpoint, since an OpenAlex title search costs ten times a filter
+call; only strict title matches within a year are taken, because a wrong match puts someone else's
+count on a paper. A <code>checked_at</code> per paper makes the refresher cheap (one query when nothing is due)
+and retries only what failed.</p>
 
 
 

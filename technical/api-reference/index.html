@@ -1061,6 +1061,29 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/citation-counts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Citation counts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2840,6 +2863,26 @@
 <td><code>/stats</code></td>
 <td>Library statistics</td>
 </tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/stats/dashboard</code></td>
+<td>Dashboard numbers for the Library page</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/stats/topic-map</code></td>
+<td>The 2D topic map: points, clusters, projects (<code>?refs=&amp;clusters=</code>)</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/stats/topic-map/overlay/feed</code></td>
+<td>Feed candidates of the last <code>days</code> days (1-30) at projected map positions (<code>k</code>, <code>min_sim</code>, <code>min_score</code>). Returns <code>state</code>, <code>placed</code>, <code>not_placed</code>, <code>points</code>. 404 when the feed is off</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/stats/topic-map/overlay/query</code></td>
+<td>Place a pasted text (20-20,000 characters) on the map: <code>{text, k?, top?, min_sim?}</code> returns <code>x</code>, <code>y</code>, <code>placed</code> and the nearest library papers. Not stored</td>
+</tr>
 </tbody>
 </table>
 <h3 id="search-query-parameters"><code>/search</code> Query Parameters<a class="headerlink" href="#search-query-parameters" title="Permanent link">&para;</a></h3>
@@ -3706,6 +3749,11 @@ calls (<code>user</code> is ignored). See <a href="../architecture/#usage-ledger
 </tr>
 <tr>
 <td><code>POST</code></td>
+<td><code>/export/bibtex</code></td>
+<td>BibTeX of a list of papers: body <code>{ids}</code> (up to 5,000); papers you cannot see are skipped</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
 <td><code>/backfill/topics</code></td>
 <td>Bulk AI topic assignment</td>
 </tr>
@@ -3733,6 +3781,16 @@ calls (<code>user</code> is ignored). See <a href="../architecture/#usage-ledger
 <td><code>POST</code></td>
 <td><code>/backfill/abstracts</code></td>
 <td>Fill missing abstracts by DOI from OpenAlex, Semantic Scholar, arXiv and Crossref. Body <code>{dry_run (default true), limit (1-500, default 100), include_stubs, sources, title_search}</code>; 409 while one runs; returns counts, per-source statistics and up to 50 sample ids, no titles. All <code>/backfill/*</code> routes are admin only. See <a href="../../user-guide/abstract-backfill/">Abstract backfill</a></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/backfill/citations</code></td>
+<td>Look up citation counts (OpenAlex, Semantic Scholar) of papers never counted or counted more than <code>stale_days</code> ago. Body <code>{dry_run (default true), limit (1-3000, default 500), stale_days (30), all, title_search, title_limit (100)}</code>; 409 while a run or a background pass holds the lock; returns counts, per-source statistics, errors and up to 50 <code>{id, outcome, count}</code> samples. See <a href="../../user-guide/citation-counts/">Citation counts</a></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/backfill/citations</code></td>
+<td><code>{papers, with_count, checked, last_pass, refresher}</code></td>
 </tr>
 </tbody>
 </table>

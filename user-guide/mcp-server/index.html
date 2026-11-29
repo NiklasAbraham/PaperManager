@@ -1186,6 +1186,29 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../citation-counts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Citation counts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1639,7 +1662,7 @@
 </tr>
 <tr>
 <td><code>get_paper_detail</code></td>
-<td>Full paper metadata for one paper</td>
+<td>Full paper metadata for one paper, with its <a href="../citation-counts/">citation count</a>, source and date</td>
 </tr>
 <tr>
 <td><code>chat_with_paper</code></td>
@@ -1652,6 +1675,14 @@
 <tr>
 <td><code>get_note</code></td>
 <td>Read a paper's note</td>
+</tr>
+<tr>
+<td><code>list_followups</code></td>
+<td>Highlight comments that are questions or requests to Claude (a <code>?</code> or cue words like explain, get, find, please, what, why, how), each marked answered or not</td>
+</tr>
+<tr>
+<td><code>answer_followups</code></td>
+<td>Writes Claude's answers to those highlights into the paper's note (one <code>Follow-ups</code> block, a section per highlight, re-answering replaces). Agents: call it after answering highlight follow-ups</td>
 </tr>
 <tr>
 <td><code>tag_paper_with</code></td>
@@ -1707,7 +1738,11 @@
 </tr>
 <tr>
 <td><code>upload_pdf</code></td>
-<td>Add a paper with its PDF (local path, URL, arXiv id or DOI)</td>
+<td>Add a paper with its PDF (local path, URL, arXiv id or DOI). Returns at once with a <code>job_id</code>; the ingest runs in the background</td>
+</tr>
+<tr>
+<td><code>upload_status</code></td>
+<td>Status of upload jobs (<code>job_ids</code>, or <code>recent=N</code>): queued / running / done / failed, <code>paper_id</code>, <code>url</code>, <code>has_text</code>, <code>error</code>, elapsed seconds</td>
 </tr>
 <tr>
 <td><code>find_duplicates</code></td>
@@ -1787,9 +1822,14 @@
     Services --&gt; AI["Claude / Ollama"]</code></pre>
 <div class="admonition note">
 <p class="admonition-title">PDF upload via MCP</p>
-<p><code>upload_pdf(source, project)</code> runs one paper through the full upload pipeline. <code>source</code> is a
-local PDF path, a PDF URL, an arXiv id or a DOI. Local paths must lie under <code>HOST_IMPORT_ROOT</code>
-(e.g. <code>/srv/papers</code>), which is mounted read-only into the backend container.</p>
+<p><code>upload_pdf(source, project, wait=False)</code> starts one paper through the full upload pipeline and
+returns at once with <code>{job_id, status, paper_id, poll_with: "upload_status"}</code>; the ingest (2
+minutes or more) runs in the background. Poll <code>upload_status(job_ids=[...])</code> every 20-30 s and
+never block on it. <code>wait=True</code> blocks until done (old behaviour; agent harnesses may time out).
+The same file uploaded again returns the existing job or paper. A job cut off by a restart reads
+<code>failed: interrupted</code>; call <code>upload_pdf</code> again. <code>source</code> is a local PDF path, a PDF URL, an arXiv
+id or a DOI. Local paths must lie under <code>HOST_IMPORT_ROOT</code> (e.g. <code>/srv/papers</code>), which is mounted
+read-only into the backend container.</p>
 </div>
 <hr />
 <h2 id="running-the-mcp-server-standalone">Running the MCP Server Standalone<a class="headerlink" href="#running-the-mcp-server-standalone" title="Permanent link">&para;</a></h2>

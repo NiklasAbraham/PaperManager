@@ -815,6 +815,42 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#feed-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      Feed layer
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#place-an-idea" class="md-nav__link">
+    <span class="md-ellipsis">
+      Place an idea
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#select-and-act" class="md-nav__link">
+    <span class="md-ellipsis">
+      Select and act
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Limits
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#export" class="md-nav__link">
     <span class="md-ellipsis">
       Export
@@ -1125,6 +1161,29 @@
   
   <span class="md-ellipsis">
     Fill missing abstracts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../citation-counts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Citation counts
     
   </span>
   
@@ -1467,6 +1526,42 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#feed-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      Feed layer
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#place-an-idea" class="md-nav__link">
+    <span class="md-ellipsis">
+      Place an idea
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#select-and-act" class="md-nav__link">
+    <span class="md-ellipsis">
+      Select and act
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Limits
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#export" class="md-nav__link">
     <span class="md-ellipsis">
       Export
@@ -1553,9 +1648,85 @@ phone, tap <strong>Settings</strong> for a bottom sheet). Every setting is kept 
 </tbody>
 </table>
 <p>Labels never reveal papers you cannot see: for non-admin users they are derived from papers that are in no project.</p>
+<h2 id="feed-layer">Feed layer<a class="headerlink" href="#feed-layer" title="Permanent link">&para;</a></h2>
+<p>When your instance has the optional <a href="../paper-feed/">paper feed</a> switched on, <strong>Feed layer</strong> appears in the settings. Turn on
+<strong>Show feed candidates</strong> to draw the recent candidates of the feed on the map as hollow diamonds, next to your library's dots.</p>
+<ul>
+<li><strong>Published in the last</strong> picks how far back to look (1 to 30 days, default 7). <strong>Minimum score</strong> hides candidates below a
+  score of your ranked digest; it needs a ranking (rate a few papers in the feed first), otherwise it says so and is ignored.
+  With a floor only candidates of your digest are shown.</li>
+<li>A diamond takes the colour of the library paper it is closest to when the map is coloured by cluster or project, and one
+  colour otherwise. Candidates you dismissed are left out.</li>
+<li><strong>Hover</strong> a diamond for its title, authors, date and source; the card has <strong>Add to library</strong> (the same as in the feed) and
+  <strong>Open</strong>. <strong>Click</strong> a diamond to open its page. On a touch screen the first tap shows the card.</li>
+<li>The layer and its settings are part of the address (<code>feed</code>, <code>fd</code>, <code>fs</code>), so you can link the view. Without the feed the
+  layer is not offered at all.</li>
+</ul>
+<p><strong>Positions of overlay points are approximate.</strong> The map is a layout fitted once to your library and it cannot be refitted
+for a new point. A candidate is drawn at the average position of its closest library papers (weighted by similarity, the five
+closest that are similar enough). So a diamond sits where its neighbours are, not where a refit would put it, and it can land
+between two topics. A candidate with no sufficiently similar library paper is left off the map; the settings say how many
+(<strong>N candidates not placed</strong>). While the map is being rebuilt, for instance after you changed the embedding model, the layer
+waits instead of showing wrong places.</p>
+<h2 id="place-an-idea">Place an idea<a class="headerlink" href="#place-an-idea" title="Permanent link">&para;</a></h2>
+<p><strong>Place an idea on the map</strong> takes a title and an abstract (20 to 20,000 characters), or a description of a paper you wish
+existed, and shows where it would sit. It appears as a star with lines to its ten closest library papers, which are also
+listed with their similarity: click one to open it. You can keep up to five ideas on the map and remove them one by one.</p>
+<p>The text is turned into a vector for this request only. It is <strong>not stored</strong> on the server and <strong>not kept in the address</strong>
+(neither are the ideas themselves: they are gone when you leave the page). The star is placed the same way as a feed
+candidate, so its position is approximate; when no library paper is similar enough it is not drawn and the closest papers
+are still listed.</p>
+<p>"Similar enough" is measured against your own library: a library paper counts as a neighbour when it is more similar than 99 % of
+random pairs of papers, so the threshold adapts to the embedding model in use. Set <code>MAP_OVERLAY_MIN_SIM</code> (a number between 0 and 1) to
+fix it yourself; a lower value places more candidates, at the price of placing some far from any close paper.</p>
+<h2 id="select-and-act">Select and act<a class="headerlink" href="#select-and-act" title="Permanent link">&para;</a></h2>
+<p><strong>Select</strong> (next to <strong>Export PNG</strong>) switches the drag from panning to drawing: <strong>Lasso</strong> follows your pointer, <strong>Box</strong> draws a
+rectangle. Works with a mouse, a pen or a finger. <strong>Shift</strong> adds to the selection, a plain click picks one dot, <strong>Esc</strong> clears it.
+Zoom with <strong>+ / −</strong> or Ctrl/⌘ + scroll while you select. References are not selected, and neither are dots dimmed by the title
+highlight. The selection is highlighted on the map and is not part of the address.</p>
+<p>The selection panel shows how many papers (and feed candidates) you picked, which clusters they come from, and the list
+(200 at a time, <strong>Show more</strong>). Actions:</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Add to project</strong></td>
+<td>Adds the papers to a project you choose, or to a new one</td>
+</tr>
+<tr>
+<td><strong>Tag</strong></td>
+<td>Puts one tag on every paper</td>
+</tr>
+<tr>
+<td><strong>Copy BibTeX</strong>, <strong>Download .bib</strong></td>
+<td>BibTeX of the papers (papers you cannot see are never included)</td>
+</tr>
+<tr>
+<td><strong>Copy titles</strong></td>
+<td>One title per line</td>
+</tr>
+<tr>
+<td><strong>Ask the chat about this group</strong></td>
+<td>Opens the <a href="../chat/">knowledge chat</a> with the papers attached. The chat takes 20 papers at a time: the 20 closest to the middle of the group</td>
+</tr>
+</tbody>
+</table>
+<p>Every action asks once more ("Confirm") when it would touch more than 50 papers. Feed candidates in the selection are listed
+apart; they are not in your library, so the actions do not apply to them (use <strong>Add to library</strong> on a candidate).</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Overlay positions (feed candidates and ideas) are approximate, see above; the library's own dots are the fitted layout.</li>
+<li>Up to 5,000 candidates are drawn (the newest); the settings say how many were left out.</li>
+<li>Ideas need the embedding model to be loaded; right after a start the box says so and you can try again.</li>
+</ul>
 <h2 id="export">Export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
 <p><strong>Export PNG</strong> downloads <code>topic-map-YYYY-MM-DD.png</code> at 2× (<strong>PNG 4×</strong> for print): the current view with your settings,
-zoom and highlights, the legend and a title, on a white background. <strong>Copy image</strong> puts the same picture on the
+zoom, highlights, overlays and selection, the legend and a title, on a white background. <strong>Copy image</strong> puts the same picture on the
 clipboard (browsers that allow it, on https or localhost).</p>
 <p>The Library page's map card has an <strong>Open full map ↗</strong> link.</p>
 
