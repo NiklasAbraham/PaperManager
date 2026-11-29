@@ -209,6 +209,22 @@ requires both for every API prefix). `docker-compose.selfhost.yml` points `PAPER
 so labels survive a container rebuild; `docker-compose.example.yml` passes the three main variables through.
 The nav item comes from `lib/features.ts` (one `GET /feed/status` after login, never before).
 
+## alphaXiv trending (`/feed/trending`, added 29 Nov 2026)
+
+A second way in, pulled by hand: the Explore menu's **Trending** page (`pages/Trending.tsx`, route
+`/feed/trending`, inside the `/feed` SPA prefix so nginx needs no change) has one button that calls
+`POST /feed/trending/pull` `{interval, limit}` (interval one of alphaXiv's `3 Days`, `7 Days`, `30 Days`,
+`90 Days`, `All time`; limit 1–100, default 50). `sources.fetch_alphaxiv_trending` reads
+`api.alphaxiv.org/papers/v3/feed?sort=Hot&interval=…` (20 a page, at most 10 pages) and turns each paper with an
+arXiv id into an ordinary arXiv candidate (`arxiv:<id>`, so it is stored once and the arXiv refresh, library
+matching and Add work unchanged); PDF-only uploads are skipped. `pipeline.pull_trending` upserts them, embeds the
+pending ones and replaces the list in the `trending(list, rank, candidate_id, meta, pulled_at)` table
+(`list` = `alphaxiv:<interval>`, `meta` = votes and visits). Candidates on a trending list are not purged.
+`GET /feed/trending?interval=` returns the last pulled list through `ranking.digest(..., only_ids=…)`: the pool is
+exactly those candidates in rank order, whatever their date, category or label, each with its score and three
+nearest library papers; it does not touch the status strip's facts. Any logged-in user may pull (one small
+request to alphaXiv); 409 while a pull runs. Tests: `backend/tests/test_feed_trending.py`, `Trending.test.tsx`.
+
 ## Optional extra (last, skip if time is short, off by default)
 
 **Not implemented** in the first version (no setting is read, nothing is generated). `PAPER_FEED_EXPLAIN=false`: when true and the instance has a fast model configured, the top 10

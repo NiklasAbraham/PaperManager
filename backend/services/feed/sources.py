@@ -1,4 +1,4 @@
-"""Where new papers come from: arXiv and bioRxiv / medRxiv.
+"""Where new papers come from: arXiv, bioRxiv / medRxiv, and alphaXiv's trending list.
 
 Each fetcher returns ``(candidates, error)``. A source that fails part-way returns what it
 got and a short error; it never raises, so one broken source cannot stop the other or the
@@ -24,6 +24,8 @@ log = logging.getLogger(__name__)
 
 ARXIV_API = "https://export.arxiv.org/api/query"
 BIORXIV_API = "https://api.biorxiv.org/details"
+ALPHAXIV_FEED = "https://api.alphaxiv.org/papers/v3/feed"
+ALPHAXIV_INTERVALS = ("3 Days", "7 Days", "30 Days", "90 Days", "All time")
 ARXIV_MIN_GAP = 3.0
 PAGE = 100
 _NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
@@ -254,3 +256,58 @@ def fetch_biorxiv(server: str, since: date, until: date, max_results: int | None
             break
         _sleep(0.5)
     return list(seen.values())[:cap], None
+
+
+# ── alphaXiv trending ─────────────────────────────────────────────────────────
+
+_ARXIV_ID = re.compile(r"^(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?$")
+
+
+def parse_alphaxiv(data: dict) -> list[tuple[Candidate, dict]]:
+    """Trending papers of one alphaXiv feed page, in rank order, as arXiv candidates (same id as the
+    arXiv source, so a paper is stored once) with their popularity: ``{votes, visits}``. Papers
+    without an arXiv id (alphaXiv also lists PDF-only uploads) are skipped."""
+    out: list[tuple[Candidate, dict]] = []
+    for p in data.get("papers") or []:
+        ext_id = str(p.get("universal_paper_id") or "").strip()
+        title = _squash(p.get("title"))
+        if not title or not _ARXIV_ID.match(ext_id):
+            continue
+        ext_id = re.sub(r"v\d+$", "", ext_id)
+        metrics = p.get("metrics") or {}
+        visits = (metrics.get("visits_count") or {}).get("all")
+        out.append((Candidate(
+            id=f"arxiv:{ext_id}", source="arxiv", ext_id=ext_id, title=title,
+            authors=[_squash(a) for a in p.get("authors") or [] if isinstance(a, str) and a.strip()],
+            abstract=_squash(p.get("abstract")),
+            published=str(p.get("first_publication_date") or p.get("publication_date") or ""),
+            url=f"https://arxiv.org/abs/{ext_id}", doi=None,
+            categories=[t for t in p.get("topics") or [] if isinstance(t, str) and "." in t],
+        ), {"votes": metrics.get("public_total_votes") or metrics.get("total_votes"), "visits": visits}))
+    return out
+
+
+def fetch_alphaxiv_trending(interval: str = "7 Days", limit: int = 50,
+                            get=None) -> tuple[list[tuple[Candidate, dict]], str | None]:
+    """alphaXiv's "Hot" list for ``interval`` (one of ``ALPHAXIV_INTERVALS``), at most ``limit`` papers."""
+    if interval not in ALPHAXIV_INTERVALS:
+        return [], f"alphaxiv: unknown interval {interval}"
+    get = get or _http_get
+    out: list[tuple[Candidate, dict]] = []
+    seen: set[str] = set()
+    page = 0
+    while len(out) < limit and page < 10:
+        try:
+            r = get(ALPHAXIV_FEED, {"pageNum": page, "pageSize": 20, "sort": "Hot", "interval": interval})
+            data = r.json()
+        except (SourceError, ValueError) as exc:
+            return out[:limit], f"alphaxiv: {exc}"[:500]
+        got = parse_alphaxiv(data)
+        if not data.get("papers"):
+            break
+        for c, meta in got:
+            if c.id not in seen:
+                seen.add(c.id)
+                out.append((c, meta))
+        page += 1
+    return out[:limit], None

@@ -140,6 +140,46 @@ def refresh_now(user: str = Depends(get_current_user)) -> dict:
     return {"started": True}
 
 
+Interval = Literal["3 Days", "7 Days", "30 Days", "90 Days", "All time"]
+
+
+class TrendingBody(BaseModel):
+    interval: Interval = "7 Days"
+    limit: int = Field(50, ge=1, le=100)
+
+
+def _trending(user: str, interval: str) -> dict:
+    store = get_store()
+    listed = store.trending(pipeline.TRENDING_LIST.format(interval=interval))
+    out = ranking.digest(get_driver(), store, user, only_ids=[t["id"] for t in listed],
+                         include_rated=True, limit=100)
+    meta = {t["id"]: t for t in listed}
+    for it in out["items"]:
+        t = meta.get(it["id"], {})
+        it["rank"] = t.get("rank")
+        it["votes"] = (t.get("meta") or {}).get("votes")
+        it["visits"] = (t.get("meta") or {}).get("visits")
+    return {"interval": interval, "pulled_at": listed[0]["pulled_at"] if listed else None,
+            "total": out["total"], "mode": out["mode"], "items": out["items"]}
+
+
+@router.get("/trending", dependencies=on)
+def trending(interval: Interval = "7 Days", user: str = Depends(get_current_user)) -> dict:
+    """The last pulled alphaXiv trending list, in its rank order, each paper with its score and nearest
+    library papers."""
+    return _trending(user, interval)
+
+
+@router.post("/trending/pull", dependencies=on)
+def trending_pull(body: TrendingBody | None = None, user: str = Depends(get_current_user)) -> dict:
+    """Pull alphaXiv's trending list now (any logged-in user: one small request), then return it."""
+    body = body or TrendingBody()
+    res = pipeline.pull_trending(body.interval, body.limit)
+    if res.get("skipped"):
+        raise HTTPException(status_code=409, detail="A pull is already running")
+    return {**_trending(user, body.interval), "pull": res}
+
+
 @router.post("/{cid:path}/rate", dependencies=on)
 def rate(cid: str, body: RateBody, user: str = Depends(get_current_user)) -> dict:
     _candidate_or_404(cid)

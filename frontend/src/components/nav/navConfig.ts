@@ -46,7 +46,8 @@ export const NAV_ITEMS: NavItem[] = [
   { group: "explore", label: "Venues", to: "/venues", description: "Journals and conferences in your library" },
   { group: "explore", label: "Reports", to: "/reports", description: "Generated reports on your library" },
   { group: "explore", label: "Suggestions", to: "/suggestions", description: "Ideas for the app: vote and track status" },
-  { group: "explore", label: "Paper feed", to: "/feed", feature: "feed", description: "New preprints, ranked for you" },
+  { group: "explore", label: "Paper feed", to: "/feed", end: true, feature: "feed", description: "New preprints, ranked for you" },
+  { group: "explore", label: "Trending", to: "/feed/trending", feature: "feed", description: "alphaXiv's trending papers, pulled with one button, with their closest library papers" },
   { group: "explore", label: "Similar papers", to: "/similar", description: "Does a paper like this abstract already exist?" },
 
   // Tools menu

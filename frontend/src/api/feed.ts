@@ -116,3 +116,30 @@ export function addFeedItem(id: string, projectId?: string): Promise<{ id: strin
 export function refreshFeed(): Promise<{ started: boolean }> {
   return apiFetch("/feed/refresh", { method: "POST" });
 }
+
+export type TrendingInterval = "3 Days" | "7 Days" | "30 Days" | "90 Days" | "All time";
+
+export interface TrendingItem extends FeedItem {
+  rank: number | null;
+  votes: number | null;
+  visits: number | null;
+}
+
+export interface TrendingList {
+  interval: TrendingInterval;
+  pulled_at: string | null;
+  total: number;
+  mode: FeedMode;
+  items: TrendingItem[];
+  pull?: { fetched: number; new: number; embedded: number; error: string | null };
+}
+
+/** The last pulled alphaXiv trending list, in its own rank order, with scores and nearest library papers. */
+export function getTrending(interval: TrendingInterval = "7 Days"): Promise<TrendingList> {
+  return apiFetch(`/feed/trending?interval=${enc(interval)}`);
+}
+
+/** Pull alphaXiv's trending list now and return it. */
+export function pullTrending(interval: TrendingInterval = "7 Days", limit = 50): Promise<TrendingList> {
+  return apiFetch("/feed/trending/pull", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ interval, limit }) });
+}

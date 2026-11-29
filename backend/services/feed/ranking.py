@@ -142,7 +142,10 @@ def _wanted(c, cfg: config.FeedConfig, source: str | None) -> bool:
 
 def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip: int = 0, limit: int = 30,
            include_rated: bool = False, source: str | None = None, now: datetime | None = None,
-           with_neighbours: bool = True) -> dict:
+           with_neighbours: bool = True, only_ids: list[str] | None = None) -> dict:
+    """Ranked candidates for ``user``. With ``only_ids`` (a trending list) the pool is exactly those
+    candidates, whatever their date, source or label, and they keep the given order; each still
+    gets its score and its nearest library papers."""
     from services.library_lookup import build_index
 
     cfg = store.get_config(user) or config.FeedConfig()
@@ -156,8 +159,11 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
     lib_ids, lib_mat = library.vectors(store, visible)
     lib_vec = {pid: lib_mat[i] for i, pid in enumerate(lib_ids)}
 
-    pool = [c for c in store.embedded_since((now - timedelta(days=days)).date().isoformat())
-            if _wanted(c, cfg, source) and (include_rated or c.id not in labels)]
+    if only_ids is not None:
+        pool = store.embedded_by_ids(only_ids)
+    else:
+        pool = [c for c in store.embedded_since((now - timedelta(days=days)).date().isoformat())
+                if _wanted(c, cfg, source) and (include_rated or c.id not in labels)]
 
     sig = _signature(pos, neg)
     n_pos_vec = sum(1 for k, kind, *_ in pos if kind == "lib" and k in lib_vec) \
@@ -184,11 +190,13 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
     items = []
     for i, c in enumerate(pool):
         score = None if scores is None else float(scores[i])
-        if score is not None and cfg.min_score > 0 and score < cfg.min_score:
+        if only_ids is None and score is not None and cfg.min_score > 0 and score < cfg.min_score:
             continue
         items.append((c, score, library.match_candidate(index, c), i))
 
-    if scores is None:
+    if only_ids is not None:
+        pass                                                 # keep the list's own order
+    elif scores is None:
         items.sort(key=lambda t: t[0].published, reverse=True)
         items.sort(key=lambda t: t[2] is not None)           # stable: papers already owned go last
     else:
@@ -213,7 +221,8 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
                     "my_label": labels[c.id][0] if c.id in labels else None})
 
     info = {"mode": mode, "positives": n_pos_vec, "quality": m.quality if m else None}
-    with _lock:
-        _info[user] = info
+    if only_ids is None:
+        with _lock:
+            _info[user] = info
     return {"mode": mode, "total": total, "days": days, "skip": skip, "limit": limit,
             "positives": n_pos_vec, "quality": info["quality"], "items": out}

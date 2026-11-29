@@ -63,6 +63,14 @@ CREATE TABLE IF NOT EXISTS run (
     error TEXT
 );
 CREATE TABLE IF NOT EXISTS fetch_state (key TEXT PRIMARY KEY, since TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS trending (
+    list TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    candidate_id TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}',
+    pulled_at TEXT NOT NULL,
+    PRIMARY KEY (list, rank)
+);
 CREATE TABLE IF NOT EXISTS library_emb (
     paper_id TEXT PRIMARY KEY,
     hash TEXT NOT NULL,
@@ -322,16 +330,49 @@ class FeedStore:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat(timespec="seconds")
         with self._lock:
             gone = [r["id"] for r in self._db.execute(
-                "SELECT id FROM candidate WHERE fetched_at < ? AND id NOT IN (SELECT candidate_id FROM label)",
-                (cutoff,)).fetchall()]
+                "SELECT id FROM candidate WHERE fetched_at < ? AND id NOT IN (SELECT candidate_id FROM label) "
+                "AND id NOT IN (SELECT candidate_id FROM trending)", (cutoff,)).fetchall()]
             cur = self._db.execute(
-                "DELETE FROM candidate WHERE fetched_at < ? AND id NOT IN (SELECT candidate_id FROM label)",
+                "DELETE FROM candidate WHERE fetched_at < ? AND id NOT IN (SELECT candidate_id FROM label) "
+                "AND id NOT IN (SELECT candidate_id FROM trending)",
                 (cutoff,))
             self._db.commit()
         vs = self.vectors()
         if gone and not vs.is_stale():
             vs.delete(gone)
         return cur.rowcount
+
+    # ── trending lists (alphaXiv) ────────────────────────────────────────────
+
+    def set_trending(self, name: str, entries: list[tuple[str, dict]]) -> None:
+        """Replace the trending list ``name`` with ``(candidate id, meta)`` in rank order."""
+        stamp = now_iso()
+        with self._lock:
+            self._db.execute("DELETE FROM trending WHERE list = ?", (name,))
+            self._db.executemany(
+                "INSERT INTO trending (list, rank, candidate_id, meta, pulled_at) VALUES (?,?,?,?,?)",
+                [(name, i + 1, cid, json.dumps(meta or {}), stamp) for i, (cid, meta) in enumerate(entries)])
+            self._db.commit()
+
+    def trending(self, name: str) -> list[dict]:
+        """``[{id, rank, meta, pulled_at}]`` of the trending list ``name``, in rank order."""
+        return [{"id": r["candidate_id"], "rank": r["rank"], "meta": json.loads(r["meta"]), "pulled_at": r["pulled_at"]}
+                for r in self._run("SELECT * FROM trending WHERE list = ? ORDER BY rank", (name,))]
+
+    def embedded_by_ids(self, ids: list[str]) -> list[Candidate]:
+        """Embedded candidates with these ids, in the given order (ids without a vector are left out)."""
+        vs = self.vectors()
+        if vs.is_stale() or not ids:
+            return []
+        rows = self.by_ids(ids)
+        got = vs.get(list(rows))
+        out = []
+        for i in ids:
+            if i in rows and i in got:
+                c = rows[i]
+                c.emb = got[i][0]
+                out.append(c)
+        return out
 
     # ── labels ───────────────────────────────────────────────────────────────
 

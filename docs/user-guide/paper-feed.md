@@ -127,3 +127,10 @@ paper up the same way pasting its link on the Library page does.)
 - [Similar papers](similar-search.md): paste an abstract and look in the library and in the feed's candidates.
 - [Switching the embedding model](switching-the-embedding-model.md): what runs behind the ranking and how to change it.
 - [Fill missing abstracts](abstract-backfill.md): papers without an abstract teach the feed less.
+
+## Trending on alphaXiv
+
+**Explore → Trending** shows what is trending on [alphaXiv](https://www.alphaxiv.org). Choose a window
+(3 days to all time) and press **Pull trending from alphaXiv**: the list is fetched, ranked against your
+library like the feed, and shown in alphaXiv's own order with its votes. Each paper lists the closest papers
+you already have; Add, rating and dismiss work as in the feed. The last pulled list stays until the next pull.

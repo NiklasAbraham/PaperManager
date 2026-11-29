@@ -167,6 +167,38 @@ def refresh(driver=None, embed=None, now: datetime | None = None) -> dict:
     return {"fetched": fetched, "new": new, "embedded": embedded, "error": "; ".join(errors) or None}
 
 
+_trending_lock = threading.Lock()
+TRENDING_LIST = "alphaxiv:{interval}"
+
+
+def pull_trending(interval: str = "7 Days", limit: int = 50, embed=None, get=None) -> dict:
+    """Fetch alphaXiv's trending list now, store its papers as candidates, embed them and remember
+    the list in rank order. Returns counts; ``{"skipped": True}`` when a pull is already running."""
+    if not _trending_lock.acquire(blocking=False):
+        return {"skipped": True}
+    try:
+        store = get_store()
+        run_id = store.start_run()
+        entries, err = sources.fetch_alphaxiv_trending(interval, limit, get=get)
+        new = store.upsert_candidates([c for c, _ in entries])
+        embedded = 0
+        try:
+            if embed is None:
+                from services.conferences.embedder import embed as embed_fn
+            else:
+                embed_fn = embed
+            embedded = embed_pending(store, embed_fn)
+        except Exception as exc:  # noqa: BLE001
+            err = "; ".join(x for x in (err, f"embedding: {exc}"[:300]) if x)
+            log.warning("Feed: trending embedding failed: %s", exc)
+        if entries:
+            store.set_trending(TRENDING_LIST.format(interval=interval), [(c.id, meta) for c, meta in entries])
+        store.finish_run(run_id, source="alphaxiv", fetched=len(entries), new=new, embedded=embedded, error=err)
+        return {"fetched": len(entries), "new": new, "embedded": embedded, "error": err}
+    finally:
+        _trending_lock.release()
+
+
 def start_refresh_async() -> bool:
     """Run a refresh in its own thread now. False when one is running."""
     if is_running():
