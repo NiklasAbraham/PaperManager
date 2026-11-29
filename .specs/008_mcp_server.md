@@ -56,6 +56,8 @@ conversation. Results stay under ~31 KB: Claude Code moves larger MCP results in
 | `find_in_paper` | Passages in one paper's text for a phrase, else ranked by how many query words co-occur; returns offsets for `read_paper_text` |
 | `list_highlights` | Highlights, filterable by project, paper or text; 40 by default, texts cut at 800 characters (`truncated`) |
 | `list_notes` | Notes, filterable by project or text; own text in full, saved answers only counted |
+| `list_followups` | Highlights whose comment is a question or request to Claude (comment contains `?` or a cue word: explain, get, need, find, check, add, give me, please, what, why, how, is it, did they, slides, show me, tell me, look up, summarise, compare, derive, clarify; whole words; descriptive tags do not match), newest first, with `answered` read from `<!-- followup:<annotation_id> -->` markers in the note. `paper_id` / `project` filter, `unanswered_only` (default true), `limit`. Logic in `services/followups.py` |
+| `answer_followups` | Writes answers to highlight follow-ups back onto the paper: `answers` = list of `{annotation_id?, question?, answer}`. Appends ONE block `**Claude (<date>):** Follow-ups` (the saved-answer format) to the note with one `### ` section per answer (quoted highlight, page, the user's comment in italics, the answer), each led by `<!-- followup:<id> -->`; an annotation answered before is replaced in place. Text above the first separator is never touched. **After answering highlight follow-ups, call this, every time.** Returns `url`, `answered`, `replaced`, `unknown_annotations` |
 
 A paper note is the user's own text followed by chat answers the frontend saved below it
 (`---` / `**Claude (date):**`); the library tools return the two separately.
@@ -79,7 +81,8 @@ A paper note is the user's own text followed by chat answers the frontend saved 
 | Tool | Description |
 |---|---|
 | `add_paper_metadata` | Add a paper by metadata (no PDF) |
-| `upload_pdf` | Add a paper with its PDF through the full upload pipeline (path, URL, arXiv id or DOI) |
+| `upload_pdf` | Add a paper with its PDF (path, URL, arXiv id or DOI). **Returns at once** with `{job_id, status, paper_id?, poll_with: "upload_status"}`; the ingest runs in the background. `wait=True` blocks as before |
+| `upload_status` | `job_ids` and/or `recent=N`: status (queued / running / done / failed), stage, `paper_id`, `url`, `has_text`, `error`, `elapsed_s` per job. Poll every 20-30 s, never block |
 | `list_tags` | All tags with counts |
 | `list_topics` | All topics with counts |
 
@@ -169,11 +172,29 @@ tool definitions are paid per session, and results are read on every turn.
 
 ## Architecture Note
 
-`tools/upload_tools.py` exposes `upload_pdf(source, project="")`: one paper with its PDF through
-`POST /papers/upload`, the same pipeline as a drag-and-drop upload (no upload-queue precompute, so
-a call takes a few minutes). `source` is a local PDF path, a PDF URL, an arXiv id or a DOI; the
-logic is `services/pdf_import.py`, shared with `scripts/import_to_project.py`. The MCP server runs
-inside the backend container (`docker exec`), so local paths must lie under `HOST_IMPORT_ROOT`
-(default `/srv/papers` in `docker-compose.example.yml`), which the compose file bind-mounts read-only at the same path.
+`tools/upload_tools.py` exposes `upload_pdf(source, project="", wait=False)` and
+`upload_status(job_ids=[], recent=0)`. An ingest (Docling text, summary, claims, figures) takes
+2+ minutes, longer than an agent harness tolerates for one MCP call, so `upload_pdf` returns at
+once: it validates the source and project, hashes a local file (sha256) and looks up an existing
+paper by DOI / arXiv id (`paper_id` comes back when known), then hands the slow part
+(`services/pdf_import.import_entry`, through `POST /papers/upload`, the same pipeline as a
+drag-and-drop upload) to a job and answers `{job_id, status: queued|running, paper_id, poll_with:
+"upload_status"}`. `wait=True` runs the same job and blocks, returning the old fields
+(`status`: uploaded, already-in-library, ...; `id`, `title`) plus `job_id`. `source` is a local PDF
+path, a PDF URL, an arXiv id or a DOI. The MCP server runs inside the backend container
+(`docker exec`), so local paths must lie under `HOST_IMPORT_ROOT` (default `/srv/papers` in
+`docker-compose.example.yml`), which the compose file bind-mounts read-only at the same path.
+
+Jobs: `services/upload_jobs.py` (`JobStore`, no Neo4j, tested with a fake ingest in
+`tests/test_upload_jobs.py`). A thread pool of two runs the ingest; jobs are kept in memory and in
+`backend/data/upload_jobs.json` (`UPLOAD_JOBS_PATH` overrides; written atomically, merged across the
+MCP processes that share it, capped at 500). Stages: queued, running, then the ingest's stage. A job
+recorded as queued/running whose owner process is gone (restart, client disconnect killing the
+`docker exec`) reads `failed` / `interrupted` on the next load; call `upload_pdf` again, the paper is
+matched by DOI / arXiv id or by the upload endpoint's 409, so nothing is duplicated. Duplicate
+guard: the key is the file's sha256 (local path) or the normalised source (URL, arXiv id, DOI); a
+queued, running or done job with the key is returned with `duplicate: true` instead of a new job,
+a failed one may be retried. The job lives in the MCP process: if the client closes the session
+before the ingest ends, the job is cut off (see above); keep the session alive while polling.
 
 The MCP server uses **FastMCP**. Tool handlers are thin wrappers that call `db/queries/` functions directly — the same functions used by FastAPI routers.

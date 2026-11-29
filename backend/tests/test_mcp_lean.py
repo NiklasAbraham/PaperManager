@@ -63,8 +63,10 @@ def test_tool_definitions_are_tidy_and_within_budget():
             assert "title" not in prop, f"{t.name}.{pname}"
         total += len(t.description) + len(json.dumps(t.inputSchema, separators=(",", ":")))
     # 22,980 characters before the trim (Nov 2026); every chat loads all of them. 17,940 before the
-    # two similarity tools (find_similar_papers, papers_like: about 1,100), hence the new ceiling.
-    assert total < 19500, total
+    # two similarity tools (find_similar_papers, papers_like: about 1,100), hence the 19,500 ceiling.
+    # 19,043 at that commit; upload_status, list_followups and answer_followups (about 3,000 with the longer
+    # upload_pdf) raised it to 22,009, hence 22,500. Trim a description before raising this again.
+    assert total < 22500, total
 
 
 def test_parameter_named_title_survives():

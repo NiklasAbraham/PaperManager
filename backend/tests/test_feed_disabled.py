@@ -119,6 +119,7 @@ def test_main_mounts_the_router_and_guards_the_thread_by_the_flag():
 
     import main
 
-    assert any(getattr(r, "path", "") == "/feed/status" for r in main.app.routes)
+    # newer FastAPI keeps included routers nested in app.routes (no flat .path), so ask the OpenAPI schema
+    assert "/feed/status" in main.app.openapi()["paths"]
     src = inspect.getsource(main.lifespan)
     assert "feed_config.enabled()" in src and "start_feed()" in src

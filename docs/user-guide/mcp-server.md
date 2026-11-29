@@ -47,6 +47,8 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 | `chat_with_paper` | Ask a question about a paper's content |
 | `add_note` | Write or update a paper's markdown note |
 | `get_note` | Read a paper's note |
+| `list_followups` | Highlight comments that are questions or requests to Claude (a `?` or cue words like explain, get, find, please, what, why, how), each marked answered or not |
+| `answer_followups` | Writes Claude's answers to those highlights into the paper's note (one `Follow-ups` block, a section per highlight, re-answering replaces). Agents: call it after answering highlight follow-ups |
 | `tag_paper_with` | Add a tag to a paper |
 | `add_topic` | Link a research topic to a paper |
 | `link_person_to_paper` | Link a person to a paper with a role |
@@ -60,7 +62,8 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 | `get_person_papers` | Papers associated with a person |
 | `add_person` | Create a person node |
 | `create_project` | Create a new project |
-| `upload_pdf` | Add a paper with its PDF (local path, URL, arXiv id or DOI) |
+| `upload_pdf` | Add a paper with its PDF (local path, URL, arXiv id or DOI). Returns at once with a `job_id`; the ingest runs in the background |
+| `upload_status` | Status of upload jobs (`job_ids`, or `recent=N`): queued / running / done / failed, `paper_id`, `url`, `has_text`, `error`, elapsed seconds |
 | `find_duplicates` | Duplicate groups, each with the paper to keep |
 | `merge_papers` | Merge duplicates into one paper, nothing lost (`dry_run` by default) |
 | `update_paper_metadata` | Correct title, year, venue, DOI, abstract or the author list |
@@ -121,9 +124,14 @@ flowchart LR
 ```
 
 !!! note "PDF upload via MCP"
-    `upload_pdf(source, project)` runs one paper through the full upload pipeline. `source` is a
-    local PDF path, a PDF URL, an arXiv id or a DOI. Local paths must lie under `HOST_IMPORT_ROOT`
-    (e.g. `/srv/papers`), which is mounted read-only into the backend container.
+    `upload_pdf(source, project, wait=False)` starts one paper through the full upload pipeline and
+    returns at once with `{job_id, status, paper_id, poll_with: "upload_status"}`; the ingest (2
+    minutes or more) runs in the background. Poll `upload_status(job_ids=[...])` every 20-30 s and
+    never block on it. `wait=True` blocks until done (old behaviour; agent harnesses may time out).
+    The same file uploaded again returns the existing job or paper. A job cut off by a restart reads
+    `failed: interrupted`; call `upload_pdf` again. `source` is a local PDF path, a PDF URL, an arXiv
+    id or a DOI. Local paths must lie under `HOST_IMPORT_ROOT` (e.g. `/srv/papers`), which is mounted
+    read-only into the backend container.
 
 ---
 

@@ -218,6 +218,7 @@ backend/
 |---|---|
 | `search_papers` | Search by keyword, tag, topic, project, person |
 | `library_lookup` | Batch check which DOIs / titles are already in the library (before adding cited papers) |
+| `list_followups` / `answer_followups` | Highlight follow-up questions, and writing Claude's answers back into the paper's note |
 | `get_paper` | Get full details of one paper by id |
 | `add_paper_metadata` | Add a paper without a PDF (title, year, doi, etc.) |
 | `get_note` | Read the markdown note for a paper |
