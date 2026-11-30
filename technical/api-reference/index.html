@@ -2331,6 +2331,16 @@
 </tr>
 <tr>
 <td><code>POST</code></td>
+<td><code>/papers/{id}/pull-pdf</code></td>
+<td>Fetch the open-access PDF of a paper without one (arXiv, bioRxiv, Unpaywall) and ingest it in place, in the background; 202 with the job, 409 if it has a PDF, 422 without DOI/arXiv id</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/papers/reference-imports/{job_id}</code></td>
+<td>One background import job (reference pull or Pull PDF): <code>status</code>, <code>step</code>, <code>paper_id</code>, <code>pdf</code>, <code>error</code></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
 <td><code>/papers/{id}/chat</code></td>
 <td>Chat with paper (single-paper Q&amp;A)</td>
 </tr>
