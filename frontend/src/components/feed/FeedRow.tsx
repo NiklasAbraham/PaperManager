@@ -42,12 +42,25 @@ export default function FeedRow({
     <li className="rounded-xl border border-line bg-raised p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-ink">
-          <a href={item.url} target="_blank" rel="noreferrer" className="hover:text-accent hover:underline">
-            {item.title}
-          </a>
+          {/* A paper already in the library opens there; the source badge still links out */}
+          {item.library_paper_id ? (
+            <Link to={`/paper/${item.library_paper_id}`} className="hover:text-accent hover:underline">
+              {item.title}
+            </Link>
+          ) : (
+            <a href={item.url} target="_blank" rel="noreferrer" className="hover:text-accent hover:underline">
+              {item.title}
+            </a>
+          )}
         </h3>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <Badge>{SOURCE_LABEL[item.source]}</Badge>
+          {item.library_paper_id ? (
+            <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex" title={`Open on ${SOURCE_LABEL[item.source]}`}>
+              <Badge>{SOURCE_LABEL[item.source]} ↗</Badge>
+            </a>
+          ) : (
+            <Badge>{SOURCE_LABEL[item.source]}</Badge>
+          )}
           {item.in_library ? (
             item.library_paper_id ? (
               <Link to={`/paper/${item.library_paper_id}`} className="inline-flex">

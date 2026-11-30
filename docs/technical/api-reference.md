@@ -32,6 +32,8 @@ All endpoints are served from `http://localhost:8000`. Interactive API docs (Swa
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `GET` | `/papers/{id}/pdf` | Stream PDF from Google Drive |
+| `POST` | `/papers/{id}/pull-pdf` | Fetch the open-access PDF of a paper without one (arXiv, bioRxiv, Unpaywall) and ingest it in place, in the background; 202 with the job, 409 if it has a PDF, 422 without DOI/arXiv id |
+| `GET` | `/papers/reference-imports/{job_id}` | One background import job (reference pull or Pull PDF): `status`, `step`, `paper_id`, `pdf`, `error` |
 | `POST` | `/papers/{id}/chat` | Chat with paper (single-paper Q&A) |
 | `POST` | `/papers/{id}/regenerate-summary` | Re-run Claude summary on stored raw_text |
 | `POST` | `/papers/{id}/reextract-abstract` | Re-extract abstract (regex → Claude Haiku) |

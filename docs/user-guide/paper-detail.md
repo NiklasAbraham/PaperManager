@@ -27,6 +27,17 @@ Available when a PDF was uploaded (not for URL-only papers). The PDF is streamed
 !!! tip
     For URL-ingested papers you can still attach a PDF later via the **Upload PDF** button in the metadata panel.
 
+### Pull PDF
+
+A paper in the library without its PDF (a citation stub, a paper added by link or metadata only) shows
+**↓ Pull PDF** at the right end of the top bar. It looks up the open-access PDF by the paper's DOI or arXiv id
+(arXiv, bioRxiv/medRxiv, Unpaywall for other DOIs) and runs the full upload pipeline on this paper in place:
+text, PDF, summary, embedding, claims, references and figures. Notes, tags, projects and citation links stay
+on the same paper. It runs in the background like a reference pull: the button shows the progress, a toast
+says when it is done, and the page reloads with the PDF tab. When no open copy exists the button turns into
+**Retry pull** with the reason on hover; upload the PDF by hand then. Without a DOI or arXiv id the button is
+greyed out.
+
 ---
 
 ## Figures

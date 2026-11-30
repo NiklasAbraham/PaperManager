@@ -54,7 +54,7 @@ choices, ratings and ranking; the server fetches the union of what everybody cho
 
 ## Reading the list
 
-Each row shows the title (it opens the preprint), authors, date, a **relevance bar**, **why** (the three papers
+Each row shows the title (it opens the preprint, or the paper in your library if you have it), authors, date, a **relevance bar**, **why** (the three papers
 in your library it is closest to) and the abstract on a click. The buttons:
 
 - **Add to library** ingests the paper the same way pasting its link on the Library page does. **Add to
@@ -134,3 +134,5 @@ paper up the same way pasting its link on the Library page does.)
 (3 days to all time) and press **Pull trending from alphaXiv**: the list is fetched, ranked against your
 library like the feed, and shown in alphaXiv's own order with its votes. Each paper lists the closest papers
 you already have; Add, rating and dismiss work as in the feed. The last pulled list stays until the next pull.
+A paper you already have opens on its page in your library when you click its title (here and in the feed);
+the **arXiv ↗** badge next to it still opens the preprint.

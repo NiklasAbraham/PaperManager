@@ -41,6 +41,14 @@ describe("Trending", () => {
     expect(screen.getAllByText("Library paper on agents")).toHaveLength(2);
   });
 
+  it("opens a paper already in the library there, not on arXiv", async () => {
+    const mine = { ...item(1), in_library: true, library_paper_id: "lib-7" };
+    vi.mocked(feed.getTrending).mockResolvedValue(list([mine, item(2)]));
+    render(<MemoryRouter><Trending /></MemoryRouter>);
+    expect((await screen.findByRole("link", { name: "Trending paper 1" })).getAttribute("href")).toBe("/paper/lib-7");
+    expect(screen.getByRole("link", { name: "Trending paper 2" }).getAttribute("href")).toBe("https://example.invalid/abs/1");
+  });
+
   it("says so when the feed is off", async () => {
     vi.mocked(feed.getFeedStatus).mockResolvedValue({ enabled: false });
     render(<MemoryRouter><Trending /></MemoryRouter>);

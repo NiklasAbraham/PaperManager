@@ -190,6 +190,15 @@ From a paper's detail view → **References** tab → **Extract References**. Th
 
 All reference stubs are auto-tagged `from-references`.
 
+**Pulling a reference** (`Pull ↓` on a stub, `POST /papers/{id}/references/import`) and **pulling a paper's
+own PDF** (`↓ Pull PDF` in the paper page's top bar for any paper without `drive_file_id`,
+`POST /papers/{id}/pull-pdf`) are the same background job, `services/reference_import.py`: open-access PDF
+(arXiv, bioRxiv/medRxiv, Unpaywall) → `POST /papers/upload` with `stub_id`, so the node is enriched in place.
+The own-PDF pull sets `self_pull`: no metadata-only fallback (no open PDF is a job error), no
+`from-references` tag, no suggested tags. Jobs are polled app-wide by `ReferenceImportTracker`
+(`GET /papers/reference-imports`, one job at `/papers/reference-imports/{job_id}`); the paper page listens for
+its own job and reloads, or follows a merge to the surviving node.
+
 ---
 
 ## Author Tracking

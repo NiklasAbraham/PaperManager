@@ -55,6 +55,16 @@ def reference_imports(source_paper_id: Optional[str] = None):
     return list_jobs(source_paper_id)
 
 
+@router.get("/reference-imports/{job_id}")
+def reference_import_job(job_id: str):
+    """One background import job (reference pull or a paper's own PDF pull)."""
+    from services.reference_import import get_job
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="No such import job")
+    return job
+
+
 @router.get("/check-duplicate")
 def check_duplicate(doi: Optional[str] = None, title: Optional[str] = None):
     """Return {duplicate: paper | null} — used by the frontend before confirming upload."""
@@ -1617,6 +1627,26 @@ def import_reference(paper_id: str, body: ReferenceImportBody, x_user_name: Opti
         stub_id=body.stub_id, source_paper_id=paper_id, doi=body.doi, url=body.url,
         title=body.title, user_name=x_user_name, claims_model=body.claims_model,
         skip_embedding=body.skip_embedding, save_references=body.save_references,
+    )
+
+
+@router.post("/{paper_id}/pull-pdf", status_code=status.HTTP_202_ACCEPTED)
+def pull_pdf(paper_id: str, x_user_name: Optional[str] = Header(None)):
+    """Fetch the open-access PDF of a library paper that has none and run the full
+    upload pipeline on it in place (text, Drive, summary, embedding, claims,
+    references, figures). arXiv, bioRxiv/medRxiv, Unpaywall for other DOIs.
+    Returns the job; poll GET /papers/reference-imports/{job_id}."""
+    from services.reference_import import entry_for, start_job
+    paper = get_paper(get_driver(), paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    if paper.get("drive_file_id"):
+        raise HTTPException(status_code=409, detail="Paper already has a PDF")
+    if not entry_for(paper.get("doi"), None):
+        raise HTTPException(status_code=422, detail="Paper has no DOI or arXiv id to find a PDF by")
+    return start_job(
+        stub_id=paper_id, source_paper_id=None, doi=paper.get("doi"), url=None,
+        title=paper.get("title"), user_name=x_user_name, self_pull=True,
     )
 
 

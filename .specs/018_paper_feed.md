@@ -67,7 +67,7 @@ SQLite, not Neo4j: candidates are ephemeral and numerous, and the Aura free tier
   lacks (see Model); now the vector store's `feed_library` namespace, migrated the same way.
 
 Candidates older than `PAPER_FEED_RETENTION_DAYS` (default 30) are deleted unless a user rated
-them. Papers added to the library are linked by `library_paper_id` at read time, not stored.
+them. Papers added to the library are linked by `library_paper_id` at read time, not stored. The UI (`FeedRow`, feed and Trending) links an item with a `library_paper_id` to `/paper/<id>`; the source badge keeps the preprint link.
 
 ## Instance settings (env; documented in `.env.example` with neutral defaults, commented out)
 
