@@ -325,7 +325,7 @@ def reimport_all_posts(blog_id: str):
         log.warning("RSS re-fetch failed for blog %s: %s", blog_id, exc)
 
     # For parsers that need page fetch, import posts that still lack figures
-    page_fetch_parsers = {"jekyll", "google_research", "generic"}
+    page_fetch_parsers = {"jekyll", "google_research", "generic", "hazy_index", "iclr_index", "rikiyat_index"}
     updated = 0
     errors = 0
     if blog["parser"] in page_fetch_parsers:
