@@ -94,13 +94,16 @@ def update_paper_metadata(
 
 def regenerate_summary(paper_id: str) -> dict:
     from services.ai import summarize_paper
+    from services.stored_text import paper_text
 
     driver = get_driver()
     paper = get_paper(driver, paper_id)
     if not paper:
         return {"error": f"Paper {paper_id} not found"}
-    raw_text = paper.get("raw_text") or ""
+    raw_text = paper_text(driver, paper)
     if not raw_text.strip():
+        if paper.get("drive_file_id"):
+            return {"error": "The stored PDF has no extractable text"}
         return {"error": "No extracted text for this paper; upload its PDF first"}
     summary = summarize_paper(raw_text, paper.get("title", ""))
     update_paper(driver, paper_id, {"summary": summary})

@@ -34,6 +34,57 @@ def test_extract_text_bad_bytes_returns_empty():
     assert extract_text(b"not a pdf") == ""
 
 
+def _three_page_pdf() -> bytes:
+    from io import BytesIO
+    from pypdf import PdfReader, PdfWriter
+
+    page = PdfReader(FIXTURE).pages[0]
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_page(page)
+    buf = BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def test_extract_text_skips_a_page_pypdf_cannot_parse():
+    """Nature's Extended Data figures overrun pypdf's token budget (LimitReachedError).
+    That page is lost, the rest of the paper's text is kept (it used to be "" for all)."""
+    from pypdf import PageObject
+    from pypdf.errors import LimitReachedError
+
+    real = PageObject.extract_text
+
+    def flaky(self, *args, **kwargs):
+        if self.page_number == 1:
+            raise LimitReachedError("Reached maximum number of tokens per stream.")
+        return real(self, *args, **kwargs)
+
+    pdf_bytes = _three_page_pdf()
+    assert extract_text(pdf_bytes).count("Attention Is All You Need") == 3
+    with patch.object(PageObject, "extract_text", flaky):
+        text = extract_text(pdf_bytes)
+    assert text.count("Attention Is All You Need") == 2
+
+
+def test_extract_metadata_keeps_text_when_a_page_fails():
+    from pypdf import PageObject
+    from pypdf.errors import LimitReachedError
+
+    real = PageObject.extract_text
+
+    def flaky(self, *args, **kwargs):
+        if self.page_number == 2:
+            raise LimitReachedError("Reached maximum number of tokens per stream.")
+        return real(self, *args, **kwargs)
+
+    with patch.object(PageObject, "extract_text", flaky), \
+         patch("services.pdf_parser.extract_metadata_with_llm", return_value=None):
+        result = extract_metadata(_three_page_pdf())
+    assert "Attention Is All You Need" in result["raw_text"]
+    assert result["title"] != "Unknown"
+
+
 # ── find_doi ──────────────────────────────────────────────────────────────────
 
 def test_find_doi_detects_arxiv_id():
@@ -96,6 +147,28 @@ def test_heuristic_uses_first_line_as_title():
     text = "My Paper Title\nRest of text"
     result = extract_metadata_heuristic(text)
     assert result["title"] == "My Paper Title"
+
+
+@pytest.mark.parametrize("head", [
+    "Nature | www.nature.com | 1",
+    "2 | Nature | www.nature.com",
+    "Nature | Vol 654 | 18 June 2026 | 705",
+    "Article",
+    "Check for updates",
+    "https://doi.org/10.1038/s41586-026-11370-1",
+    "12",
+])
+def test_heuristic_skips_running_heads(head):
+    text = f"{head}\nA general framework for modelling realistic\nprotein evolution in time\nAntoine Koehl"
+    assert extract_metadata_heuristic(text)["title"] == "A general framework for modelling realistic"
+
+
+def test_heuristic_keeps_a_title_in_another_script():
+    assert extract_metadata_heuristic("Ηλεκτρονική δομή\n2021")["title"] == "Ηλεκτρονική δομή"
+
+
+def test_heuristic_falls_back_to_first_line_when_all_are_heads():
+    assert extract_metadata_heuristic("Article\n12\n")["title"] == "Article"
 
 
 def test_heuristic_metadata_source():

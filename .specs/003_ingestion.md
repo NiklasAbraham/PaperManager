@@ -13,7 +13,8 @@ Drag a PDF onto the Library page or click **+** → **PDF** tab.
 ```
 PDF bytes
   │
-  ├─ Docling: extract raw_text
+  ├─ pypdf: extract raw_text page by page; a page it cannot parse is skipped
+  │     (Nature's Extended Data figures overrun its token budget)
   │
   ├─ Layer 1a: Find DOI or arXiv ID in text
   │     → Semantic Scholar API (title, year, authors, abstract, topics, citation count, venue)
@@ -26,7 +27,7 @@ PDF bytes
   │     (if no DOI found)
   │
   ├─ Layer 3: Regex heuristics
-  │     (first non-empty line = title, year regex)
+  │     (first line that is not a running head = title, year regex)
   │     (if Ollama unavailable)
   │
   └─ Abstract fallback: ABSTRACT_RE regex → Claude Haiku
@@ -34,6 +35,14 @@ PDF bytes
 ```
 
 `metadata_source` on the Paper node records which layer succeeded.
+
+### Missing text
+
+A paper with a stored PDF but an empty `raw_text` (uploads before the per-page fix of
+3 Dec 2026 lost the whole text to one unparseable page) gets its text back the first time
+an endpoint needs it: `services/stored_text.require_paper_text` downloads the PDF, runs
+`extract_text` and saves the result. 422 only when there is no PDF or no text layer.
+Details: `docs/technical/ingestion-workflow.md`, "Text extraction and pages pypdf cannot parse".
 
 ### After Metadata Extraction
 
