@@ -1385,6 +1385,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#text-extraction-and-pages-pypdf-cannot-parse" class="md-nav__link">
+    <span class="md-ellipsis">
+      Text extraction and pages pypdf cannot parse
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why-extract_metadata-runs-twice" class="md-nav__link">
     <span class="md-ellipsis">
       Why extract_metadata runs twice
@@ -1592,6 +1601,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#text-extraction-and-pages-pypdf-cannot-parse" class="md-nav__link">
+    <span class="md-ellipsis">
+      Text extraction and pages pypdf cannot parse
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why-extract_metadata-runs-twice" class="md-nav__link">
     <span class="md-ellipsis">
       Why extract_metadata runs twice
@@ -1673,7 +1691,7 @@
 <tbody>
 <tr>
 <td>Extract raw text</td>
-<td>pypdf</td>
+<td>pypdf, page by page (a page it cannot parse is skipped, see below)</td>
 <td>local, fast</td>
 </tr>
 <tr>
@@ -1693,7 +1711,7 @@
 </tr>
 <tr>
 <td>Heuristics fallback</td>
-<td>first-line title, year regex</td>
+<td>first line that is not a running head as title, year regex</td>
 <td>local, instant</td>
 </tr>
 <tr>
@@ -1854,6 +1872,25 @@ That last step is the bulk of the wait and is not precomputed by design.</p>
 </ol>
 <p>These steps are purely interactive and make no AI calls.</p>
 <hr />
+<h2 id="text-extraction-and-pages-pypdf-cannot-parse">Text extraction and pages pypdf cannot parse<a class="headerlink" href="#text-extraction-and-pages-pypdf-cannot-parse" title="Permanent link">&para;</a></h2>
+<p><code>services/pdf_parser.extract_text</code> reads the PDF one page at a time. A page that pypdf
+cannot parse is skipped and logged (<code>PDF text extraction: skipped 1 of 24 pages: 14
+(LimitReachedError)</code>); the rest of the text is kept. Nature articles need this: their
+Extended Data figure pages hold vector drawings whose content stream overruns pypdf's
+per-stream token budget (<code>LimitReachedError: Reached maximum number of tokens per stream</code>).</p>
+<p>Until 3 Dec 2026 all pages shared one <code>try</code>, so that single page cost the whole paper its
+text. The upload then saved the PDF with an empty <code>raw_text</code>: no summary, claims, references
+or DOI, junk topics, and the title from the queue preview's first line, which for Nature is
+the running head <code>Nature | www.nature.com | 1</code>. The heuristic title now skips running heads
+(lines with two <code>|</code> separators, a URL, a page number, <code>Article</code>, <code>Check for updates</code>).</p>
+<p>When the upload ends with no text at all (a scan without a text layer), the backend logs
+<code>UPLOAD no text extracted from &lt;file&gt;</code>.</p>
+<p>Papers saved before the fix recover on their own: the endpoints that work on the text
+(re-extract metadata / abstract, AI metadata, AI authors, regenerate summary, extract
+references, the MCP <code>regenerate_summary</code> tool) call <code>services/stored_text.require_paper_text</code>,
+which extracts the text from the stored PDF once and saves it on the paper. They answer
+422 only when there is no PDF ("upload the PDF first") or the PDF has no text layer.</p>
+<hr />
 <h2 id="why-extract_metadata-runs-twice">Why extract_metadata runs twice<a class="headerlink" href="#why-extract_metadata-runs-twice" title="Permanent link">&para;</a></h2>
 <p>Stage 1 (<code>/papers/parse</code>) extracts metadata to pre-fill the modal.
 Stage 3 (<code>/papers/upload</code>) needs to re-run it because the raw text is required for the summary and is too large to pass through the frontend. The Stage 1 result is discarded client-side after filling the form.</p>
@@ -1928,7 +1965,7 @@ Stage 3 (<code>/papers/upload</code>) needs to re-run it because the raw text is
 <tr>
 <td>Regenerate summary</td>
 <td><code>POST /{id}/regenerate-summary</code></td>
-<td>Re-runs Claude summary on stored raw_text</td>
+<td>Re-runs Claude summary on stored raw_text (recovered from the stored PDF when empty)</td>
 </tr>
 <tr>
 <td>Re-extract abstract</td>
