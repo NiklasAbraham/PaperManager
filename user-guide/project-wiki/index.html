@@ -849,6 +849,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Building one">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choosing-the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      Choosing the model
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1537,6 +1552,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Building one">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choosing-the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      Choosing the model
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1648,8 +1678,20 @@ overview and adds a log entry. A bar shows progress; <strong>Stop</strong> ends 
 <div class="admonition warning">
 <p class="admonition-title">Cost</p>
 <p>A build makes about eight model calls per six papers, so a project of several hundred papers is a few hundred
-calls. Try it on a small project first and check the <a href="../tokens/">token ledger</a>.</p>
+calls. Try it on a small project first and check the <a href="../tokens/">token ledger</a>. To spend nothing, build with
+a model on your own GPU (below).</p>
 </div>
+<h3 id="choosing-the-model">Choosing the model<a class="headerlink" href="#choosing-the-model" title="Permanent link">&para;</a></h3>
+<p>The model list next to <strong>Build wiki</strong> has the fast default and your Claude keys. If the server owner runs a model on
+their own GPU behind the LiteLLM proxy, a fourth choice appears: <strong>Inkling-2-Mini (own GPU)</strong>. It is a named choice:
+it is never retried on a paid provider when the GPU is busy or down (the <em>fast</em> model falls back to Claude Haiku when
+<code>AI_FALLBACK</code> is on), it costs no tokens, and the build waits its turn, because that GPU serves one request at a time.
+A large project therefore takes hours, and other users of the same GPU wait behind it.</p>
+<p>Next to the title a small status line shows whether Inkling is <strong>on</strong> and <strong>reachable</strong> (and the proxy's answer time). An
+admin can <strong>turn it off</strong> and on again there; while it is off the option is greyed out and a build that was started with it
+stops with an error. The server's default is <code>INKLING_ENABLED</code> in <code>.env</code> (off unless set); the page's switch overrides it
+until cleared. <code>INKLING_MODEL</code> names the model on the proxy. The line under the header says which model the wiki was
+last started with.</p>
 <h2 id="keeping-it-up-to-date">Keeping it up to date<a class="headerlink" href="#keeping-it-up-to-date" title="Permanent link">&para;</a></h2>
 <p>Once a project has a wiki, new papers are worked in automatically: every ten minutes the server looks for built
 wikis with new papers (it waits 30 minutes for a paper without a summary) and updates them. Nothing is spent on a
