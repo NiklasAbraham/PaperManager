@@ -916,6 +916,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#closeness-to-your-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      Closeness to your projects
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-ranking-works" class="md-nav__link">
     <span class="md-ellipsis">
       How the ranking works
@@ -946,6 +955,15 @@
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       See also
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#asking-claude-which-new-papers-fit-a-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      Asking Claude which new papers fit a project
     </span>
   </a>
   
@@ -1544,6 +1562,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#closeness-to-your-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      Closeness to your projects
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-ranking-works" class="md-nav__link">
     <span class="md-ellipsis">
       How the ranking works
@@ -1574,6 +1601,15 @@
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       See also
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#asking-claude-which-new-papers-fit-a-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      Asking Claude which new papers fit a project
     </span>
   </a>
   
@@ -1694,6 +1730,17 @@ in your library it is closest to) and the abstract on a click. The buttons:</p>
 already have are marked <strong>In your library</strong> and sorted to the bottom. The strip at the top shows when the
 feed last fetched, how many papers it holds and how it is ranking right now. <strong>Refresh now</strong> fetches
 immediately (admins, or anybody on an instance with one user).</p>
+<h2 id="closeness-to-your-projects">Closeness to your projects<a class="headerlink" href="#closeness-to-your-projects" title="Permanent link">&para;</a></h2>
+<p>Under every paper's relevance bar the feed shows <strong>Closer than</strong>: where the paper sits against your whole
+library and against the projects it fits best, as chips such as <em>Library 93%</em> and <em>Alpha 97%</em>. The number is a
+<strong>percentile among the papers of the current window</strong>: 97% means the paper is closer to that project than 97% of
+the other new papers in the list, so 50% is an average new paper and 99% is among the best of the window.
+Hover a chip for the raw number (the mean cosine to the project's three nearest papers) and the project paper it
+is nearest to. A paper you already own is never compared with itself.</p>
+<p>This is a second reading next to the relevance bar. The bar says how much the paper looks like what you keep in
+total; the chips say which of your projects it belongs to. Use <strong>Rank by</strong> above the list to sort by it: <em>What I
+keep</em> (the default, the model above), <em>Closest to my library</em>, or <em>Project: …</em> for any project with at least three
+papers that have an abstract or summary. Trending papers carry the same chips.</p>
 <h2 id="how-the-ranking-works">How the ranking works<a class="headerlink" href="#how-the-ranking-works" title="Permanent link">&para;</a></h2>
 <p>The method follows Scholar Inbox: Flicke et al., <em>Scholar Inbox: Personalized Paper Recommendations for
 Scientists</em> (<a href="https://arxiv.org/abs/2504.08385">arXiv 2504.08385</a>). PaperManager has no connection to that
@@ -1749,11 +1796,23 @@ paper up the same way pasting its link on the Library page does.)</p>
 <li><a href="../switching-the-embedding-model/">Switching the embedding model</a>: what runs behind the ranking and how to change it.</li>
 <li><a href="../abstract-backfill/">Fill missing abstracts</a>: papers without an abstract teach the feed less.</li>
 </ul>
+<h2 id="asking-claude-which-new-papers-fit-a-project">Asking Claude which new papers fit a project<a class="headerlink" href="#asking-claude-which-new-papers-fit-a-project" title="Permanent link">&para;</a></h2>
+<p>If you have connected <a href="../mcp-server/">Claude to your library</a>, two read-only tools give the same project closeness:</p>
+<ul>
+<li><code>feed_for_project(project, days=7, k=10, include_rated=False, include_owned=False)</code>: the closest new feed papers
+  to one project (id or name), best first, each with <code>percentile</code>, <code>closeness</code>, <code>library_closeness</code> and the
+  nearest paper of the project.</li>
+<li><code>feed_projects(days=7, per_project=3)</code>: every project with its closest new papers, and the closest to the whole
+  library: which project does a new paper belong to.</li>
+</ul>
+<p>Example prompt: <em>"Use feed_for_project for my thesis project and tell me which of this week's new papers I should
+read, and why each one is close."</em> No language-model call is made on the server and nothing is written. The tools
+use the categories and sources you chose on the feed page; with none chosen they say so.</p>
 <h2 id="trending-on-alphaxiv">Trending on alphaXiv<a class="headerlink" href="#trending-on-alphaxiv" title="Permanent link">&para;</a></h2>
 <p><strong>Explore → Trending</strong> shows what is trending on <a href="https://www.alphaxiv.org">alphaXiv</a>. Choose a window
 (3 days to all time) and press <strong>Pull trending from alphaXiv</strong>: the list is fetched, ranked against your
 library like the feed, and shown in alphaXiv's own order with its votes. Each paper lists the closest papers
-you already have; Add, rating and dismiss work as in the feed. The last pulled list stays until the next pull.
+you already have, and the closeness chips; Add, rating and dismiss work as in the feed. The last pulled list stays until the next pull.
 A paper you already have opens on its page in your library when you click its title (here and in the feed);
 the <strong>arXiv ↗</strong> badge next to it still opens the preprint.</p>
 
