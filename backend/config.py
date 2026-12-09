@@ -131,6 +131,12 @@ class Settings(BaseSettings):
     reports_claude_model: str = "claude-sonnet-4-6"
     reports_evidence_chars: int = 0  # evidence budget per section; 0 = by provider
 
+    # Inkling-2-Mini, the model on the own GPU server behind LiteLLM (services/reports/llm.py, .specs/025_inkling_model.md):
+    # a model choice for wikis and reports that never falls back to a paid provider. Switchable at runtime from the wiki page.
+    inkling_enabled: bool = False  # the default of the switch (off: a server without that model offers nothing); an admin's choice on the page overrides it
+    inkling_model: str = "thinkingmachines/inkling-2-mini"  # the id LiteLLM serves it under
+    inkling_timeout: float = 900.0  # seconds per call: the GPU serves one request at a time, so calls queue
+
     # Project wikis (services/wiki, .specs/024_project_wiki.md): keep built wikis up to date in the background.
     wiki_auto: bool = True
 

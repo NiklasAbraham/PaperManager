@@ -2,6 +2,8 @@
 
 ``fast``        the app's fast provider (LiteLLM, Anthropic Haiku or OpenAI) via
                 ``services.litellm_client.chat_completion``
+``inkling``     Inkling-2-Mini on the own GPU server, through the LiteLLM proxy whatever the fast
+                provider is, never retried on a paid provider; can be switched off (``inkling_enabled``)
 ``claude``      the user's personal Anthropic key, ``REPORTS_CLAUDE_MODEL``
 ``claude-work`` the work gateway key, same model
 
@@ -18,7 +20,8 @@ from config import settings
 
 log = logging.getLogger(__name__)
 
-MODELS = ("fast", "claude", "claude-work")
+MODELS = ("fast", "inkling", "claude", "claude-work")
+INKLING_FLAG = "inkling"
 DEFAULT_MODEL = "fast"
 _FENCE = re.compile(r"^```[\w-]*\s*|\s*```$")
 
@@ -37,6 +40,8 @@ def model_label(model: str) -> str:
         return claude_label()
     if model == "claude-work":
         return claude_label() + " (work)"
+    if model == "inkling":
+        return "Inkling-2-Mini"
     try:
         from services import litellm_client
 
@@ -45,8 +50,47 @@ def model_label(model: str) -> str:
         return "fast model"
 
 
+def inkling_enabled() -> bool:
+    """The switch: an admin's stored choice, else ``INKLING_ENABLED``."""
+    from services import runtime_flags
+
+    return runtime_flags.get(INKLING_FLAG, settings.inkling_enabled)
+
+
+def inkling_configured() -> bool:
+    """Inkling is reached through the LiteLLM proxy, so it needs the proxy's endpoint and key."""
+    return bool(settings.litellm_endpoint.strip() and settings.litellm_api_key.strip())
+
+
+_PROBE_TTL = 30.0
+_probe: dict = {"at": 0.0, "value": None}
+
+
+def inkling_reachable() -> dict:
+    """``{"ok", "ms", "error"}``: does the LiteLLM proxy list the Inkling model right now (cached 30 s, 5 s timeout)."""
+    import time
+
+    now = time.monotonic()
+    if _probe["value"] is not None and now - _probe["at"] < _PROBE_TTL:
+        return _probe["value"]
+    value = {"ok": False, "ms": None, "error": ""}
+    if inkling_configured():
+        try:
+            from services.litellm_client import get_litellm_client
+
+            t0 = time.monotonic()
+            ids = [m.id for m in get_litellm_client("litellm").with_options(timeout=5.0, max_retries=0).models.list().data]
+            ok = settings.inkling_model in ids
+            value = {"ok": ok, "ms": round((time.monotonic() - t0) * 1000),
+                     "error": "" if ok else "the proxy does not list the model"}
+        except Exception as exc:  # noqa: BLE001
+            value["error"] = type(exc).__name__
+    _probe.update(at=now, value=value)
+    return value
+
+
 def available_models(username: str | None = None) -> list[dict]:
-    """``[{"id", "label", "available"}]`` for the three models."""
+    """``[{"id", "label", "available"}]`` for the models (``inkling`` carries ``enabled`` and ``note`` too)."""
     fast = False
     try:
         from services import litellm_client
@@ -63,8 +107,15 @@ def available_models(username: str | None = None) -> list[dict]:
         work = bool((cfg.get("anthropic_work_api_key") or "").strip())
     except Exception as exc:  # noqa: BLE001
         log.warning("could not read the AI config: %s", exc)
+    on, configured = inkling_enabled(), inkling_configured()
+    reach = inkling_reachable() if on and configured else {"ok": False, "error": ""}
+    note = "" if configured else "no LiteLLM endpoint"
+    if on and configured and not reach["ok"]:
+        note = "not reachable" + (f" ({reach['error']})" if reach["error"] else "")
     return [
         {"id": "fast", "label": model_label("fast"), "available": fast},
+        {"id": "inkling", "label": model_label("inkling") + " (own GPU)", "available": on and configured and reach["ok"],
+         "enabled": on, "note": note},
         {"id": "claude", "label": model_label("claude"), "available": personal},
         {"id": "claude-work", "label": model_label("claude-work"), "available": work},
     ]
@@ -74,6 +125,8 @@ def evidence_budget(model: str) -> int:
     """Characters of evidence per section: the setting, else 20,000 on LiteLLM, 60,000 elsewhere."""
     if settings.reports_evidence_chars > 0:
         return settings.reports_evidence_chars
+    if model == "inkling":
+        return 20_000
     if model == "fast":
         try:
             from services import litellm_client
@@ -95,6 +148,15 @@ def complete(messages: list[dict], *, model: str, max_tokens: int, json_mode: bo
     """Run one chat completion and return the text. Raises on provider errors."""
     if model not in MODELS:
         raise ValueError(f"Unknown report model: {model}")
+    if model == "inkling":
+        from services import litellm_client
+
+        if not inkling_enabled():
+            raise RuntimeError("Inkling is switched off")
+        return litellm_client.chat_completion(
+            messages, model=settings.inkling_model, provider="litellm", fallback=False, json_mode=json_mode,
+            max_tokens=max_tokens, timeout=settings.inkling_timeout, max_retries=0,
+        )
     if model == "fast":
         from services import litellm_client
 

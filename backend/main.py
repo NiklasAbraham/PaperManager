@@ -58,6 +58,7 @@ from routers.conferences import router as conferences_router
 from routers.tokens import router as tokens_router
 from routers.reports import router as reports_router
 from routers.wiki import router as wiki_router
+from routers.inkling import router as inkling_router
 from routers.suggestions import router as suggestions_router
 from routers.system_health import router as system_health_router
 from routers.feed import router as feed_router
@@ -276,6 +277,7 @@ app.include_router(conferences_router)
 app.include_router(tokens_router)
 app.include_router(reports_router)
 app.include_router(wiki_router)
+app.include_router(inkling_router)
 app.include_router(suggestions_router)
 app.include_router(system_health_router)
 app.include_router(feed_router)

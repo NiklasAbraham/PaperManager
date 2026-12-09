@@ -9,7 +9,7 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 
 export type WikiStatus = "idle" | "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 export type WikiPageKind = "index" | "overview" | "concept" | "log";
-export type WikiModel = "fast" | "claude" | "claude-work";
+export type WikiModel = "fast" | "inkling" | "claude" | "claude-work";
 
 export interface WikiState {
   status: WikiStatus;
@@ -53,7 +53,7 @@ export interface WikiOverview {
   running: boolean;
   can_edit: boolean;
   auto: boolean;
-  models: { id: WikiModel; label: string; available: boolean }[];
+  models: { id: WikiModel; label: string; available: boolean; enabled?: boolean; note?: string }[];
   default_model: WikiModel;
 }
 

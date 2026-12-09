@@ -30,7 +30,7 @@ class ReportCreate(BaseModel):
     project_id: str | None = None
     paper_ids: list[str] | None = Field(default=None, max_length=200)
     length: Literal["short", "standard", "long"] = "standard"
-    model: Literal["fast", "claude", "claude-work"] = "fast"
+    model: Literal["fast", "inkling", "claude", "claude-work"] = "fast"
 
 
 def _is_admin(username: str) -> bool:

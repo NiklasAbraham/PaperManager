@@ -1,0 +1,116 @@
+"""The Inkling model choice: offered when switched on, never retried on a paid provider, switchable by an admin."""
+from __future__ import annotations
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from config import settings
+from routers import inkling as router_mod
+from services import litellm_client, runtime_flags
+from services.auth import get_current_user
+from services.reports import llm
+
+@pytest.fixture
+def flags(monkeypatch):
+    """An in-memory flag store, the LiteLLM endpoint configured, and 'root' as the only admin."""
+    state: dict[str, bool | None] = {}
+    monkeypatch.setattr(runtime_flags, "stored", lambda key: state.get(key))
+    monkeypatch.setattr(runtime_flags, "set_flag", lambda key, value, user: state.__setitem__(key, value))
+    monkeypatch.setattr(settings, "litellm_endpoint", "https://proxy.example.invalid")
+    monkeypatch.setattr(settings, "litellm_api_key", "k")
+    monkeypatch.setattr(settings, "inkling_enabled", True)
+    monkeypatch.setattr(router_mod, "is_admin", lambda user: user == "root")
+    monkeypatch.setattr(llm, "inkling_reachable", lambda: {"ok": True, "ms": 90, "error": ""})
+    return state
+
+
+def models() -> dict:
+    return {m["id"]: m for m in llm.available_models("alice")}
+
+
+def test_inkling_is_offered_next_to_fast_when_on(flags):
+    m = models()["inkling"]
+    assert m["available"] is True and m["enabled"] is True and "own GPU" in m["label"]
+    assert [x["id"] for x in llm.available_models("alice")][:2] == ["fast", "inkling"]
+
+
+def test_the_environment_default_and_the_stored_choice(flags, monkeypatch):
+    monkeypatch.setattr(settings, "inkling_enabled", False)
+    assert models()["inkling"]["available"] is False and models()["inkling"]["enabled"] is False
+    flags["inkling"] = True                       # an admin's choice beats the default
+    assert models()["inkling"]["available"] is True
+    flags["inkling"] = None                       # cleared: the default again
+    assert models()["inkling"]["available"] is False
+
+
+def test_an_unreachable_model_is_greyed_out_with_the_reason(flags, monkeypatch):
+    monkeypatch.setattr(llm, "inkling_reachable", lambda: {"ok": False, "ms": None, "error": "ConnectError"})
+    m = models()["inkling"]
+    assert m["available"] is False and m["enabled"] is True and "ConnectError" in m["note"]
+
+
+def test_without_a_litellm_endpoint_it_is_not_available(flags, monkeypatch):
+    monkeypatch.setattr(settings, "litellm_endpoint", "")
+    m = models()["inkling"]
+    assert m["available"] is False and m["enabled"] is True and "LiteLLM" in m["note"]
+
+
+def test_complete_calls_litellm_by_model_id_without_fallback(flags, monkeypatch):
+    seen = {}
+
+    def fake(messages, model=None, **kw):
+        seen.update(model=model, **kw)
+        return "text"
+
+    monkeypatch.setattr(litellm_client, "chat_completion", fake)
+    assert llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=100, json_mode=True) == "text"
+    assert seen["model"] == settings.inkling_model and seen["provider"] == "litellm"
+    assert seen["fallback"] is False and seen["json_mode"] is True and seen["timeout"] == settings.inkling_timeout
+
+
+def test_complete_refuses_when_switched_off(flags, monkeypatch):
+    flags["inkling"] = False
+    with pytest.raises(RuntimeError, match="switched off"):
+        llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=10)
+
+
+def test_a_failed_litellm_call_is_retried_on_anthropic_only_when_allowed(monkeypatch):
+    monkeypatch.setattr(settings, "litellm_endpoint", "https://proxy.example.invalid")
+    monkeypatch.setattr(settings, "litellm_api_key", "k")
+    monkeypatch.setattr(settings, "anthropic_api_key", "a")
+    monkeypatch.setattr(settings, "ai_fallback", True)
+
+    class Boom:
+        class chat:
+            class completions:
+                @staticmethod
+                def create(**kw):
+                    raise TimeoutError("busy")
+
+    monkeypatch.setattr(litellm_client, "get_litellm_client", lambda provider=None: Boom)
+    monkeypatch.setattr(litellm_client, "_anthropic_completion", lambda *a, **k: "paid answer")
+    assert litellm_client.chat_completion([{"role": "user", "content": "x"}], provider="litellm") == "paid answer"
+    with pytest.raises(TimeoutError):
+        litellm_client.chat_completion([{"role": "user", "content": "x"}], provider="litellm", fallback=False)
+
+
+def client(user: str) -> AsyncClient:
+    app = FastAPI()
+    app.include_router(router_mod.router)
+    app.dependency_overrides[get_current_user] = lambda: user
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+@pytest.mark.asyncio
+async def test_state_is_visible_to_everybody_but_only_an_admin_can_switch(flags):
+    async with client("alice") as c:
+        r = (await c.get("/system/inkling")).json()
+        assert r["enabled"] is True and r["can_switch"] is False and r["reachable"]["ok"] is True
+        assert (await c.put("/system/inkling", json={"enabled": False})).status_code == 403
+    async with client("root") as c:
+        r = (await c.put("/system/inkling", json={"enabled": False})).json()
+        assert r["enabled"] is False and r["override"] is False and r["can_switch"] is True
+        assert models()["inkling"]["available"] is False
+        r = (await c.put("/system/inkling", json={"enabled": None})).json()
+        assert r["enabled"] is True and r["override"] is None

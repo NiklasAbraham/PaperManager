@@ -5,6 +5,7 @@ import {
   buildWiki, cancelWiki, downloadWikiVault, getWiki, getWikiPage, isWikiActive, restoreWikiPage, saveWikiPage,
 } from "../api/wiki";
 import type { WikiModel, WikiOverview, WikiPage, WikiPageSummary } from "../api/wiki";
+import InklingSwitch from "../components/wiki/InklingSwitch";
 import WikiMarkdown from "../components/wiki/WikiMarkdown";
 import { Badge, ErrorNote, ProgressBar, Spinner, btnPrimary, btnSecondary, errorMessage } from "../components/insights/ui";
 import { formatDate, formatDateTime } from "../components/insights/format";
@@ -25,7 +26,9 @@ function ModelSelect({ data, value, onChange }: { data: WikiOverview; value: Wik
     <select aria-label="Model" className="rounded-lg border border-line bg-raised px-2 py-1.5 text-sm text-ink-2"
       value={value} onChange={(e) => onChange(e.target.value as WikiModel)}>
       {data.models.map((m) => (
-        <option key={m.id} value={m.id} disabled={!m.available}>{m.label}{m.available ? "" : " (no key)"}</option>
+        <option key={m.id} value={m.id} disabled={!m.available}>
+          {m.label}{m.available ? "" : m.id === "inkling" ? (m.enabled === false ? " (switched off)" : " (not configured)") : " (no key)"}
+        </option>
       ))}
     </select>
   );
@@ -149,6 +152,7 @@ export default function ProjectWiki() {
             Pages the LLM writes from the project's papers and keeps up to date, so questions start from
             compiled knowledge. Mention <code>@project:</code> in the chat to use it there.
           </p>
+          <div className="mt-2"><InklingSwitch onChange={() => void loadOverview()} /></div>
         </div>
         {wiki ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -198,6 +202,9 @@ export default function ProjectWiki() {
             {wiki.inbox ? <span>{wiki.inbox} saved answer{wiki.inbox > 1 ? "s" : ""} waiting</span> : null}
             {wiki.finished_at ? <span>updated {formatDateTime(wiki.finished_at)}</span> : null}
             <span>{data.auto ? "auto-update on" : "auto-update off"}</span>
+            <span title="The model the last update was started with">
+              model: {data.models.find((m) => m.id === wiki.model)?.label ?? wiki.model}
+            </span>
           </div>
           {active ? (
             <div className="mb-5 max-w-xl">

@@ -79,9 +79,10 @@ def fast_model_label() -> str:
     return model.rsplit("/", 1)[-1]
 
 
-def get_litellm_client() -> OpenAI:
-    """Return an OpenAI-compatible client for the fast tasks (LiteLLM proxy or OpenAI)."""
-    provider = fast_provider()
+def get_litellm_client(provider: str | None = None) -> OpenAI:
+    """Return an OpenAI-compatible client for the fast tasks (LiteLLM proxy or OpenAI);
+    ``provider`` forces one (the Inkling model always goes through the LiteLLM proxy)."""
+    provider = provider or fast_provider()
     if provider == "openai":
         if not settings.openai_api_key.strip():
             raise ValueError("OPENAI_API_KEY is required.")
@@ -168,15 +169,20 @@ def chat_completion(
     max_tokens: int | None = None,
     timeout: float | None = None,
     max_retries: int | None = None,
+    provider: str | None = None,
+    fallback: bool = True,
 ) -> str:
     """Run a chat completion and return the assistant message text.
 
     ``timeout`` overrides the client's 20 s default for long generations;
-    ``max_retries`` overrides the SDK's automatic retries (2 by default).
+    ``max_retries`` overrides the SDK's automatic retries (2 by default);
+    ``provider`` forces a provider instead of the configured one, and ``fallback=False`` keeps a
+    failed LiteLLM call from being retried on Anthropic (a model chosen by name must not change).
     """
     import time as _time
 
-    provider = fast_provider()
+    forced = provider
+    provider = provider or fast_provider()
     resolved = resolve_chat_model(model)
     endpoint = (settings.litellm_endpoint or "").strip() if provider == "litellm" else provider
     log.info("LiteLLM → chat_completion | model=%s | endpoint=%s | messages=%d | json_mode=%s",
@@ -189,7 +195,7 @@ def chat_completion(
                 timeout=timeout, max_retries=max_retries,
             )
         else:
-            client = get_litellm_client()
+            client = get_litellm_client(forced) if forced else get_litellm_client()
             overrides = {k: v for k, v in (("timeout", timeout), ("max_retries", max_retries)) if v is not None}
             if overrides:
                 client = client.with_options(**overrides)
@@ -207,7 +213,7 @@ def chat_completion(
     except Exception as exc:
         log.error("LiteLLM ✗ chat_completion FAILED after %.2fs | model=%s | %s: %s",
                   _time.time() - t0, resolved, type(exc).__name__, exc)
-        if not _can_fall_back(provider, tools):
+        if not fallback or not _can_fall_back(provider, tools):
             raise
         log.warning("LiteLLM ↪ falling back to Anthropic | model=%s", ANTHROPIC_FAST_MODEL)
         content = _anthropic_completion(

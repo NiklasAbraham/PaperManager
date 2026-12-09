@@ -27,7 +27,7 @@ _WIKI_KEYS = (
 
 
 class BuildBody(BaseModel):
-    model: Literal["fast", "claude", "claude-work"] = "fast"
+    model: Literal["fast", "inkling", "claude", "claude-work"] = "fast"
     rebuild: bool = False
 
 

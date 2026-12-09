@@ -36,7 +36,22 @@ overview and adds a log entry. A bar shows progress; **Stop** ends it after the 
 
 !!! warning "Cost"
     A build makes about eight model calls per six papers, so a project of several hundred papers is a few hundred
-    calls. Try it on a small project first and check the [token ledger](tokens.md).
+    calls. Try it on a small project first and check the [token ledger](tokens.md). To spend nothing, build with
+    a model on your own GPU (below).
+
+### Choosing the model
+
+The model list next to **Build wiki** has the fast default and your Claude keys. If the server owner runs a model on
+their own GPU behind the LiteLLM proxy, a fourth choice appears: **Inkling-2-Mini (own GPU)**. It is a named choice:
+it is never retried on a paid provider when the GPU is busy or down (the *fast* model falls back to Claude Haiku when
+`AI_FALLBACK` is on), it costs no tokens, and the build waits its turn, because that GPU serves one request at a time.
+A large project therefore takes hours, and other users of the same GPU wait behind it.
+
+Next to the title a small status line shows whether Inkling is **on** and **reachable** (and the proxy's answer time). An
+admin can **turn it off** and on again there; while it is off the option is greyed out and a build that was started with it
+stops with an error. The server's default is `INKLING_ENABLED` in `.env` (off unless set); the page's switch overrides it
+until cleared. `INKLING_MODEL` names the model on the proxy. The line under the header says which model the wiki was
+last started with.
 
 ## Keeping it up to date
 

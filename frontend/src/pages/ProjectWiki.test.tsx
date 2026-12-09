@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
+import * as inklingApi from "../api/inkling";
 import * as wikiApi from "../api/wiki";
 import type { WikiOverview, WikiPage } from "../api/wiki";
 import ProjectWiki from "./ProjectWiki";
 
 vi.mock("../api/client", () => ({ getProject: vi.fn() }));
+vi.mock("../api/inkling", () => ({ getInkling: vi.fn(), setInkling: vi.fn() }));
 vi.mock("../api/wiki", async (orig) => {
   const real = await orig<typeof import("../api/wiki")>();
   return {
@@ -59,7 +61,58 @@ beforeEach(() => {
   vi.mocked(client.getProject).mockResolvedValue({ id: "pr1", name: "Diffusion", papers: [] });
 });
 
+const inkling = (over: Partial<import("../api/inkling").InklingState> = {}): import("../api/inkling").InklingState => ({
+  enabled: true, default: true, override: null, configured: true, model: "thinkingmachines/inkling-2-mini",
+  reachable: { ok: true, ms: 120, error: "" }, can_switch: true, ...over,
+});
+
 describe("ProjectWiki", () => {
+  beforeEach(() => {
+    vi.mocked(inklingApi.getInkling).mockResolvedValue(inkling());
+  });
+
+  it("builds with Inkling when it is chosen, and shows its state and the model the wiki was built with", async () => {
+    const withInkling = [
+      { id: "fast" as const, label: "Claude Haiku 4.5", available: true },
+      { id: "inkling" as const, label: "Inkling-2-Mini (own GPU)", available: true, enabled: true },
+    ];
+    vi.mocked(wikiApi.getWiki).mockResolvedValue(overview({ wiki: null, pages: [], models: withInkling }));
+    vi.mocked(wikiApi.buildWiki).mockResolvedValue(overview({ models: withInkling, wiki: { ...overview().wiki!, model: "inkling" } }));
+    vi.mocked(wikiApi.getWikiPage).mockRejectedValue(new Error('API 404: {"detail":"Page not found"}'));
+    renderAt("/projects/pr1/wiki");
+    expect(await screen.findByText(/Inkling on · reachable, 120 ms/)).toBeInTheDocument();
+    await userEvent.selectOptions(await screen.findByLabelText("Model"), "inkling");
+    await userEvent.click(screen.getByRole("button", { name: "Build wiki" }));
+    expect(wikiApi.buildWiki).toHaveBeenCalledWith("pr1", "inkling", false);
+    expect(await screen.findByText(/model: Inkling-2-Mini \(own GPU\)/)).toBeInTheDocument();
+  });
+
+  it("switches Inkling off from the page and greys the option out", async () => {
+    const off = [
+      { id: "fast" as const, label: "Claude Haiku 4.5", available: true },
+      { id: "inkling" as const, label: "Inkling-2-Mini (own GPU)", available: false, enabled: false },
+    ];
+    vi.mocked(wikiApi.getWiki)
+      .mockResolvedValueOnce(overview({ wiki: null, pages: [] }))
+      .mockResolvedValue(overview({ wiki: null, pages: [], models: off }));
+    vi.mocked(wikiApi.getWikiPage).mockRejectedValue(new Error('API 404: {"detail":"Page not found"}'));
+    vi.mocked(inklingApi.setInkling).mockResolvedValue(inkling({ enabled: false, override: false }));
+    renderAt("/projects/pr1/wiki");
+    await userEvent.click(await screen.findByRole("switch", { name: "Inkling" }));
+    expect(inklingApi.setInkling).toHaveBeenCalledWith(false);
+    expect(await screen.findByText(/Inkling off/)).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Inkling-2-Mini (own GPU) (switched off)" })).toBeDisabled();
+  });
+
+  it("does not offer the switch to a non-admin", async () => {
+    vi.mocked(inklingApi.getInkling).mockResolvedValue(inkling({ can_switch: false }));
+    vi.mocked(wikiApi.getWiki).mockResolvedValue(overview({ wiki: null, pages: [] }));
+    vi.mocked(wikiApi.getWikiPage).mockRejectedValue(new Error("x"));
+    renderAt("/projects/pr1/wiki");
+    expect(await screen.findByText(/Inkling on/)).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Inkling" })).not.toBeInTheDocument();
+  });
+
   it("offers to build a wiki when there is none", async () => {
     vi.mocked(wikiApi.getWiki).mockResolvedValue(overview({ wiki: null, pages: [] }));
     vi.mocked(wikiApi.buildWiki).mockResolvedValue(overview({ wiki: { ...overview().wiki!, status: "queued" }, running: true }));
