@@ -15,7 +15,7 @@ from services.person_cv import build_person_cv, build_all_cvs, bulk_cv_running
 from services.person_duplicates import find_duplicate_groups, merge_people
 from services.auth import require_admin
 from models.schemas import (
-    PersonCreate, PersonUpdate, PersonOut, AuthorLink, InvolvesLink, SpecialtyLink,
+    PersonCreate, PersonUpdate, PersonOut, PersonListOut, AuthorLink, InvolvesLink, SpecialtyLink,
     NoteBody, NoteOut, TagBody, PersonEnrichOut,
 )
 from db.queries.topics import get_or_create_topic
@@ -87,7 +87,7 @@ def merge(body: PeopleMergeBody):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@people_router.get("", response_model=list[PersonOut])
+@people_router.get("", response_model=list[PersonListOut], response_model_exclude_none=True)
 def list_all(tag: str | None = Query(None), exclude_tag: str | None = Query(None)):
     driver = get_driver()
     if tag:
@@ -272,6 +272,7 @@ def ai_extract_authors(paper_id: str):
     from services.user_ai_config import get_effective_ai_config
     from db.queries.papers import get_paper
     from db.queries.people import get_or_create_person_with_affiliation, update_person_props
+    from services.stored_text import require_paper_text
 
     _log = _logging.getLogger(__name__)
     driver = get_driver()
@@ -279,9 +280,7 @@ def ai_extract_authors(paper_id: str):
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
 
-    raw_text = paper.get("raw_text") or ""
-    if not raw_text.strip():
-        raise HTTPException(status_code=422, detail="No extracted text stored for this paper — upload the PDF first")
+    raw_text = require_paper_text(driver, paper)
 
     # Use a generous first-page slice — author blocks are almost always in the first ~8 000 chars
     snippet = raw_text[:8000]

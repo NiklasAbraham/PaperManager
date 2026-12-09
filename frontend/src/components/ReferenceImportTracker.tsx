@@ -31,14 +31,16 @@ export default function ReferenceImportTracker() {
         known.current.set(j.id, j.status);
         // Only toast for jobs we saw running in this tab (no replay after reload).
         if (prev && prev !== j.status && (j.status === "done" || j.status === "error")) {
-          if (j.status === "done") {
+          if (j.status === "done" && j.self_pull) {
+            notify(`PDF pulled: ${j.title}`, "success");
+          } else if (j.status === "done") {
             const extras = [
               j.pdf === false ? "no open PDF, metadata only" : null,
               j.tags_applied.length ? `tags: ${j.tags_applied.join(", ")}` : null,
             ].filter(Boolean).join(" · ");
             notify(`Added to library: ${j.title}${extras ? ` (${extras})` : ""}`, "success");
           } else {
-            notify(`Could not import "${j.title}": ${j.error ?? "unknown error"}`, "error");
+            notify(`Could not ${j.self_pull ? "pull the PDF of" : "import"} "${j.title}": ${j.error ?? "unknown error"}`, "error");
           }
           window.dispatchEvent(new CustomEvent("refimport:finished", { detail: j }));
         }

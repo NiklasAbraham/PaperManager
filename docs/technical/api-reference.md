@@ -32,6 +32,8 @@ All endpoints are served from `http://localhost:8000`. Interactive API docs (Swa
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `GET` | `/papers/{id}/pdf` | Stream PDF from Google Drive |
+| `POST` | `/papers/{id}/pull-pdf` | Fetch the open-access PDF of a paper without one (arXiv, bioRxiv, Unpaywall) and ingest it in place, in the background; 202 with the job, 409 if it has a PDF, 422 without DOI/arXiv id |
+| `GET` | `/papers/reference-imports/{job_id}` | One background import job (reference pull or Pull PDF): `status`, `step`, `paper_id`, `pdf`, `error` |
 | `POST` | `/papers/{id}/chat` | Chat with paper (single-paper Q&A) |
 | `POST` | `/papers/{id}/regenerate-summary` | Re-run Claude summary on stored raw_text |
 | `POST` | `/papers/{id}/reextract-abstract` | Re-extract abstract (regex → Claude Haiku) |
@@ -113,7 +115,7 @@ All endpoints are served from `http://localhost:8000`. Interactive API docs (Swa
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET` | `/people` | List all people |
+| `GET` | `/people` | List all people, light rows only: `id, name, affiliation, citation_count, h_index, paper_count` (`PersonListOut`). One row per person goes to every page that picks a person, so bio, skills, cv and photo stay in `GET /people/{id}`; `tests/test_people_list.py` pins the fields and the row size |
 | `POST` | `/people` | Create person |
 | `POST` | `/people/get-or-create` | Get or create by name |
 | `GET` | `/people/{id}` | Person detail + papers + specialties |
@@ -186,6 +188,10 @@ All endpoints are served from `http://localhost:8000`. Interactive API docs (Swa
 | `POST` | `/graph/query` | Admin only. One Cypher run returning `columns`, `rows` (max 500), `row_count`, `truncated`, `counters`, `nodes`, `links` (graph view, max 5,000 nodes) and `took_ms`. Body `{query, read_only}`; `read_only` defaults to `true` (managed read transaction, writes are rejected) |
 | `POST` | `/graph/cypher` | Admin only. Legacy: custom Cypher → graph nodes + links (the Graph page uses `/graph/query`) |
 | `GET` | `/stats` | Library statistics |
+| `GET` | `/stats/dashboard` | Dashboard numbers for the Library page |
+| `GET` | `/stats/topic-map` | The 2D topic map: points, clusters, projects (`?refs=&clusters=`) |
+| `GET` | `/stats/topic-map/overlay/feed` | Feed candidates of the last `days` days (1-30) at projected map positions (`k`, `min_sim`, `min_score`). Returns `state`, `placed`, `not_placed`, `points`. 404 when the feed is off |
+| `POST` | `/stats/topic-map/overlay/query` | Place a pasted text (20-20,000 characters) on the map: `{text, k?, top?, min_sim?}` returns `x`, `y`, `placed` and the nearest library papers. Not stored |
 
 ### `/search` Query Parameters
 
@@ -357,7 +363,7 @@ The Discover page was folded into **Find papers** in the frontend (`/discover` r
 | `GET` | `/conferences/catalog` | Every known conference-year with its build state, the area taxonomy, the default set |
 | `GET` | `/conferences/search/query` | Across all loaded conferences (`?q=&kind=all\|paper\|author&series=&field=&year_min=&year_max=&limit=`): `papers` (`title` matches with `title_match`, `semantic` by meaning, `title_total`, `highlight`, `corrected`), `authors` (cards with papers per conference, institutions, `identities`; `highlight`, `corrected`), `suggested` tab, `ms`. Case-insensitive |
 | `POST` | `/conferences/search/topic` | `{query, k=300, series?, field?, year_min?, year_max?, papers?}`: the k closest papers pooled over all loaded conferences (title vectors); `conferences` with `count` and `per_1k`, `trend` per series, pooled `academia` / `industry`, `areas`, `papers`, `threshold`, `skipped` |
-| `POST` | `/conferences/embed` | `{"text"}` → `{"model", "dim", "vector"}`: the bge-small embedding of a text as given (the caller adds the query instruction), for MCP processes that do not load the model; 503 until it is loaded |
+| `POST` | `/conferences/embed` | `{"text", "document"?, "role"?}` → `{"model", "dim", "vector"}`: the embedding of a text as given (the caller adds the query instruction), for MCP processes that do not load the model; 503 until it is loaded. `"document": true` embeds the text the way a stored paper is embedded (document prefix, 256 tokens). `"role"` is `"library"` (default: the model set by `EMBED_MODEL`, bge-small unless changed) or `"conference"` (the explorer's model: `CONFERENCE_EMBED_MODEL` first, else `EMBED_MODEL`) |
 | `GET` | `/conferences/{key}/status` | Build state: `none`, `queued`, `fetching`, `normalising`, `embedding`, `ready`, `partial`, `unavailable`, `error` (+ `progress`) |
 | `POST` | `/conferences/{key}/build` | Queue a download + index (also refreshes a loaded one) |
 | `GET` | `/conferences/{key}/overview` | Counts, area mix, top universities and companies (409 while not loaded) |
@@ -432,6 +438,45 @@ Reports are private to their owner; admins can read and delete all.
 
 ---
 
+## Paper feed (optional)
+
+Only with `PAPER_FEED=true`. Otherwise every route except `/feed/status` answers 404 and `/feed/status` answers `{"enabled": false}`. Ids contain `:` and sometimes `/`; URL-encode them.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| `GET` | `/feed/status` | `{enabled, state (idle\|refreshing), last_refresh, next_refresh, candidates, embedded, mode, positives, quality {auc, positives, held_out}, error}` |
+| `GET` | `/feed` | `?days=&skip=&limit=&include_rated=&source=arxiv\|biorxiv\|medrxiv`. Ranked `items` with `score`, `neighbours`, `in_library`, `library_paper_id`, `my_label`; `mode` is `classifier`, `similarity` or `newest` |
+| `GET` / `PUT` | `/feed/config` | Your `{sources, arxiv_categories (≤ 30, pattern like cs.LG), digest_days (1–14), min_score (0–1)}` |
+| `POST` | `/feed/refresh` | Start a fetch now (admin, or the only user); 202, 409 while one runs |
+| `POST` | `/feed/{id}/rate` | `{value: 1 \| -1}` |
+| `POST` | `/feed/{id}/dismiss` | Label 0 |
+| `DELETE` | `/feed/{id}/label` | Remove your label |
+| `POST` | `/feed/{id}/add` | `{project_id?}`: ingest by URL, link to the project, record a thumbs-up |
+
+---
+
+## Similar papers
+
+Nearest papers to a text or to a library paper, by embedding similarity. Login required. Library hits respect your project visibility; feed hits (only with `PAPER_FEED=true`) carry only your own `my_label`.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| `POST` | `/search/similar` | Body `{text (20-20000 characters), k (1-50, default 10), scope (library\|feed\|both, default both), since? (YYYY-MM-DD), min_score? (-1 to 1, default 0), include_stubs? (default false)}`. 422 for a bad body, 404 for `scope=feed` while the feed is off (`both` then means the library). 200 `{available, reason, scope, mode (document\|query), total, hits, skipped, warnings?}`; `available: false` with a `reason` while the index is missing, still building or being rebuilt for a new embedding model. A hit: `{source (library\|feed), id, title, authors, year, url, score, snippet, abstract, in_library, library_paper_id, my_label, ...}` |
+| `GET` | `/search/similar/{paper_id}` | The same for a library paper (`?k=&scope=&since=&min_score=&include_stubs=`), the paper itself left out; `mode` is `paper`; 404 if the paper does not exist or you may not see it |
+
+```http
+POST /search/similar
+{"text": "Sparse attention for long documents. We study ...", "k": 2, "scope": "library"}
+
+200 {"available": true, "reason": null, "scope": "library", "mode": "document", "k": 2, "total": 2,
+     "hits": [{"source": "library", "id": "p1", "title": "...", "authors": ["..."], "year": 2024,
+               "url": "https://<your-host>/paper/p1", "score": 0.8312, "snippet": "...",
+               "abstract": "...", "in_library": true, "library_paper_id": "p1", "my_label": null}, ...],
+     "skipped": {}}
+```
+
+---
+
 ## System health
 
 | Method | Path | Description |
@@ -450,9 +495,15 @@ Reports are private to their owner; admins can read and delete all.
 | `POST` | `/cypher/assist` | AI model generates Cypher from natural language |
 | `DELETE` | `/cypher/nodes/{id}` | Delete any node by ID; admin only |
 | `GET` | `/export/bibtex` | Download BibTeX for all papers |
+| `POST` | `/export/bibtex` | BibTeX of a list of papers: body `{ids}` (up to 5,000); papers you cannot see are skipped |
 | `POST` | `/backfill/topics` | Bulk AI topic assignment |
 | `POST` | `/backfill/summary` | Bulk AI summarisation |
 | `POST` | `/backfill/figures` | Bulk figure extraction |
+| `POST` | `/backfill/claims` | Bulk claim extraction |
+| `POST` | `/backfill/embeddings` | Bulk legacy `Paper.embedding` generation (needs `LITELLM_EMBED_MODEL`) |
+| `POST` | `/backfill/abstracts` | Fill missing abstracts by DOI from OpenAlex, Semantic Scholar, arXiv and Crossref. Body `{dry_run (default true), limit (1-500, default 100), include_stubs, sources, title_search}`; 409 while one runs; returns counts, per-source statistics and up to 50 sample ids, no titles. All `/backfill/*` routes are admin only. See [Abstract backfill](../user-guide/abstract-backfill.md) |
+| `POST` | `/backfill/citations` | Look up citation counts (OpenAlex, Semantic Scholar) of papers never counted or counted more than `stale_days` ago. Body `{dry_run (default true), limit (1-3000, default 500), stale_days (30), all, title_search, title_limit (100)}`; 409 while a run or a background pass holds the lock; returns counts, per-source statistics, errors and up to 50 `{id, outcome, count}` samples. See [Citation counts](../user-guide/citation-counts.md) |
+| `GET` | `/backfill/citations` | `{papers, with_count, checked, last_pass, refresher}` |
 
 ---
 

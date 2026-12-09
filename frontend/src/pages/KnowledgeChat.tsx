@@ -9,6 +9,7 @@
  * pipeline, or written inline by the model) and 3D structures.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   apiFetch, compactConversation, deleteConversation, forkConversation, getAnswerConcepts,
   getConversationMessages, listConversations, renameConversation, repairAnswerConcept,
@@ -289,7 +290,10 @@ export default function KnowledgeChat() {
   }, [models, model]);
   const [useWeb, setUseWeb] = useState<boolean>(settings.knowledgeChatUseWeb);
   const [autoConcepts, setAutoConceptsState] = useState(readAuto);
-  const [attached, setAttached] = useState<AttachedPaper[]>([]);
+  // The topic map's "Ask the chat about this group" hands over papers in the navigation state (not in the URL).
+  const handedOver = (useLocation().state as { attach?: AttachedPaper[] } | null)?.attach;
+  const [attached, setAttached] = useState<AttachedPaper[]>(
+    () => (Array.isArray(handedOver) ? handedOver.filter((p) => p && typeof p.id === "string").slice(0, 20) : []));
   const [draft, setDraft] = useState<{ text: string; n: number } | undefined>();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [totals, setTotals] = useState<TokenTotals | null>(null);

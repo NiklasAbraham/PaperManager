@@ -12,7 +12,7 @@ import re
 import httpx
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -22,6 +22,21 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; PaperManager/1.0)"}
 # ── Known blog registry ────────────────────────────────────────────────────────
 
 BLOG_REGISTRY: dict[str, dict] = {
+    "love4all.ai": {
+        "name": "Love4All.ai",
+        "feed_url": "https://love4all.ai/feed.xml",
+        "parser": "generic",
+    },
+    "hazyresearch.stanford.edu": {
+        "name": "Hazy Research",
+        "feed_url": "https://hazyresearch.stanford.edu/blog",
+        "parser": "hazy_index",
+    },
+    "rikiyat.github.io": {
+        "name": "Rikiya Takehi",
+        "feed_url": "https://rikiyat.github.io/#blog",
+        "parser": "rikiyat_index",
+    },
     "magazine.sebastianraschka.com": {
         "name": "Ahead of AI",
         "feed_url": "https://magazine.sebastianraschka.com/feed",
@@ -57,6 +72,15 @@ BLOG_REGISTRY: dict[str, dict] = {
 
 def detect_blog_config(url: str) -> dict | None:
     """Return the known config for a URL if it matches a registered blog."""
+    parsed = urlparse(url)
+    edition = re.fullmatch(r"/(20[0-9]{2})/blog/?", parsed.path)
+    if parsed.hostname == "iclr-blogposts.github.io" and edition:
+        year = edition.group(1)
+        return {
+            "name": f"ICLR {year} Blog Posts",
+            "feed_url": f"https://iclr-blogposts.github.io/{year}/blog/",
+            "parser": "iclr_index",
+        }
     domain = urlparse(url).netloc.lstrip("www.")
     return BLOG_REGISTRY.get(domain)
 
@@ -111,9 +135,73 @@ def fetch_feed_posts(feed_url: str, parser: str) -> list[dict]:
     For substack/wordpress: full text extracted from content:encoded in feed.
     For jekyll: only summary available; content must be fetched separately.
     """
+    # Blogs followed before the HTML index was supported may still store the empty Atom feed.
+    if feed_url.rstrip("/") == "https://rikiyat.github.io/feed.xml":
+        config = BLOG_REGISTRY["rikiyat.github.io"]
+        feed_url, parser = config["feed_url"], config["parser"]
     with httpx.Client(headers=HEADERS, verify=False, timeout=20) as client:
         r = client.get(feed_url, follow_redirects=True, timeout=20)
         r.raise_for_status()
+        if parser == "hazy_index":
+            soup = BeautifulSoup(r.text, "lxml")
+            posts = []
+            seen = set()
+            for link in soup.select("h2 a[href]"):
+                url = urljoin(str(r.url), link["href"])
+                if url in seen:
+                    continue
+                seen.add(url)
+                meta = link.find_parent("h2").find_next_sibling("p")
+                date, _, author = meta.get_text(" ", strip=True).partition("·") if meta else ("", "", "")
+                title = link.get_text(" ", strip=True)
+                posts.append({
+                    "title": title,
+                    "url": url,
+                    "author": author.strip(),
+                    "published_at": _parse_date(date.strip()),
+                    "imported": False,
+                })
+            if not posts:
+                raise ValueError("No articles found in the Hazy Research blog archive")
+            return posts
+        if parser == "rikiyat_index":
+            soup = BeautifulSoup(r.text, "lxml")
+            posts = []
+            for link in soup.select("#blog + ol a.pub-title[href]"):
+                posts.append({
+                    "title": link.get_text(" ", strip=True),
+                    "url": urljoin(str(r.url), link["href"]),
+                    "author": "Rikiya Takehi",
+                    "imported": False,
+                })
+            if not posts:
+                raise ValueError("No articles found in Rikiya Takehi's Blog section")
+            return posts
+        if parser == "iclr_index":
+            # The Atom feed contains only ten articles. The index lists the entire edition.
+            soup = BeautifulSoup(r.text, "lxml")
+            posts = []
+            for item in soup.select("ul.post-list > li"):
+                link = item.select_one("a.post-title[href]")
+                if link is None:
+                    continue
+                def field(selector):
+                    element = item.select_one(selector)
+                    return element.get_text(" ", strip=True) if element else ""
+
+                date = field(".read-time").rsplit("·", 1)[-1].strip()
+                posts.append({
+                    "title": link.get_text(" ", strip=True),
+                    "url": urljoin(str(r.url), link["href"]),
+                    "author": field(".post-meta:not(.read-time)"),
+                    "description": field(".post-description"),
+                    "published_at": _parse_date(date),
+                    "content": "",
+                    "imported": False,
+                })
+            if not posts:
+                raise ValueError("No articles found in the ICLR blog index")
+            return posts
         xml_text = r.text
 
     root = ET.fromstring(xml_text)
@@ -248,7 +336,7 @@ def fetch_post_extras(url: str, parser: str) -> dict:
     soup = BeautifulSoup(r.text, "lxml")
 
     # ── Content text ────────────────────────────────────────────────────────────
-    if parser == "jekyll":
+    if parser in ("jekyll", "iclr_index", "rikiyat_index"):
         content_el = (
             soup.select_one("#post-content")
             or soup.select_one("div.post-content")
@@ -650,6 +738,8 @@ def _parse_date(date_str: str) -> str:
     if not date_str:
         return datetime.now(timezone.utc).isoformat()
     formats = [
+        "%B %d, %Y",
+        "%b %d, %Y",
         "%a, %d %b %Y %H:%M:%S %z",
         "%a, %d %b %Y %H:%M:%S GMT",
         "%Y-%m-%dT%H:%M:%S%z",

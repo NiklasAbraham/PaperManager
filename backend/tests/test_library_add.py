@@ -126,3 +126,28 @@ def test_unknown_project_is_an_error_before_any_write(setup):
     with d.session() as s:
         assert s.run("MATCH (p:Paper {title: 'Library add test: should never be created'}) "
                      "RETURN count(p) AS n").single()["n"] == 0
+
+
+def test_read_only_file_keeps_the_result(setup, tmp_path, monkeypatch):
+    """The server sees the host tree read-only: the papers are added and linked anyway,
+    the ids come back in `items`, and the call reports the failed write instead of raising."""
+    import builtins
+
+    import services.library_add as la
+    d, old, made = setup
+    f = tmp_path / "papers.json"
+    f.write_text(json.dumps(_entries()))
+
+    def ro_open(p, mode="r", *a, **k):
+        if "w" in mode:
+            raise OSError(30, "Read-only file system", str(p))
+        return builtins.open(p, mode, *a, **k)
+
+    monkeypatch.setattr(la, "open", ro_open, raising=False)
+    res = add(d, path=str(f), project=PID, url_base="https://pm.example")
+    made += [r["id"] for r in res["items"] if r["status"] == "added" and "same_as" not in r]
+    assert "error" not in res and res["written"] is False
+    assert "Read-only file system" in res["write_error"] and "yourself" in res["hint"]
+    assert (res["present"], res["added"], res["linked"]) == (1, 2, 3)
+    assert all(r.get("id") and r["url"].startswith("https://pm.example/paper/") for r in res["items"])
+    assert json.loads(f.read_text()) == _entries()

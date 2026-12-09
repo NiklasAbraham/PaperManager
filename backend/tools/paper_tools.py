@@ -61,7 +61,8 @@ def register(mcp: FastMCP):
     @json_tool(mcp)
     def get_paper_detail(paper_id: str) -> dict:
         """Get full details of a paper by its ID, including title, abstract, summary, doi, year, venue,
-        reading_status, rating, bookmarked, color, and metadata_source."""
+        reading_status, rating, bookmarked, color, metadata_source and citation_count (with its
+        source and date)."""
         paper = get_paper(get_driver(), paper_id)
         if not paper:
             return {"error": f"Paper {paper_id} not found"}

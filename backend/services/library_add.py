@@ -180,14 +180,21 @@ def add(driver: Driver, items: list[dict] | None = None, project: str = "", path
                        MERGE (p)-[:IN_PROJECT]->(pr)
                        RETURN had""", ids=ids, pr=proj["id"]))
 
+    write_error = None
     if path and not dry_run:
         for e, r in zip(entries, rows):
             if r.get("id"):
                 e.update(paperId=r["id"], url=url(r["id"]),
                          status="added" if r["status"] == "added" else "present")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(wrapper if wrapper is not None else entries, f, indent=1, ensure_ascii=False)
-            f.write("\n")
+        # The papers are in the library by now: a file the server cannot write (the host
+        # directory is mounted read-only) must not turn the whole call into an error and
+        # lose the ids, so report it and let the client write the file from `items`.
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(wrapper if wrapper is not None else entries, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+        except OSError as exc:
+            write_error = f"{type(exc).__name__}: {exc.strerror or exc}"
 
     out = []
     for i, (e, r) in enumerate(zip(entries, rows)):
@@ -207,7 +214,11 @@ def add(driver: Driver, items: list[dict] | None = None, project: str = "", path
         res["would_link" if dry_run else "linked"] = linked
     if path:
         res["path"] = path
-        res["written"] = not dry_run
+        res["written"] = not dry_run and write_error is None
+        if write_error:
+            res["write_error"] = write_error
+            res["hint"] = ("papers were added and linked; the server could not rewrite the file. "
+                           "Write paperId, url and status into it yourself from `items` (same order).")
     if authors_ignored:
         res["note"] = (f"{authors_ignored} entries give `authors` as a string; authors are only "
                        "linked from a list of full names")

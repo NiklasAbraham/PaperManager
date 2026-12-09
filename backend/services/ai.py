@@ -781,7 +781,7 @@ def knowledge_chat_stream(
     """Agentic generator for knowledge-chat with live Cypher tool access.
 
     ``wiki_block``: pages of the wiki of the mentioned project(s), added to the system prompt as
-    compiled knowledge (.specs/018_wiki.md).
+    compiled knowledge (.specs/024_project_wiki.md).
 
     Yields event dicts consumed directly by the SSE router:
       {"type": "status",  "text": str}

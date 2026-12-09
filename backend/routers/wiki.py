@@ -1,4 +1,4 @@
-"""HTTP API for project wikis (.specs/018_wiki.md): pages, edits, builds, filing in, export."""
+"""HTTP API for project wikis (.specs/024_project_wiki.md): pages, edits, builds, filing in, export."""
 from __future__ import annotations
 
 import logging

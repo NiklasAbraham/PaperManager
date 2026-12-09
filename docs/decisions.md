@@ -185,3 +185,16 @@ is low (jargon the model does not know), the lexical weight when the query is a 
 ### Library citations as a prior
 Among many papers matching "flow matching", the one most cited by the library's own papers is
 almost always the one meant. Scores are multiplied by `1 + 0.12 ln(1 + citing papers)`.
+
+## Citation counts (Nov 2026)
+
+### OpenAlex by DOI, the larger count for preprints, Semantic Scholar for titles
+Only 31 of 12,247 papers had a count: the Semantic Scholar metadata lookup was the only path that set
+it. OpenAlex answers 50 DOIs per call for $0.0001 of its daily usage budget, so the whole library costs
+two cents. For arXiv DOIs OpenAlex often keeps the preprint as its own work beside the journal version
+(Attention Is All You Need: 128,511 there, 205,716 at Semantic Scholar), so both are asked and the
+larger count wins; a version split only ever undercounts. Papers without a DOI are matched on
+Semantic Scholar's free title-match endpoint, since an OpenAlex title search costs ten times a filter
+call; only strict title matches within a year are taken, because a wrong match puts someone else's
+count on a paper. A `checked_at` per paper makes the refresher cheap (one query when nothing is due)
+and retries only what failed.

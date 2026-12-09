@@ -43,10 +43,12 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 |------|-------------|
 | `search_papers` | Search by keyword, tag, topic, project, or person |
 | `library_lookup` | Which of up to 200 DOIs / titles are already in the library: one compact line per item (id, projects, citation stub or not), no summaries. Use it before adding cited papers so nothing is added twice |
-| `get_paper_detail` | Full paper metadata for one paper |
+| `get_paper_detail` | Full paper metadata for one paper, with its [citation count](citation-counts.md), source and date |
 | `chat_with_paper` | Ask a question about a paper's content |
 | `add_note` | Write or update a paper's markdown note |
 | `get_note` | Read a paper's note |
+| `list_followups` | Highlight comments that are questions or requests to Claude (a `?` or cue words like explain, get, find, please, what, why, how), each marked answered or not |
+| `answer_followups` | Writes Claude's answers to those highlights into the paper's note (one `Follow-ups` block, a section per highlight, re-answering replaces). Agents: call it after answering highlight follow-ups |
 | `tag_paper_with` | Add a tag to a paper |
 | `add_topic` | Link a research topic to a paper |
 | `link_person_to_paper` | Link a person to a paper with a role |
@@ -60,12 +62,16 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 | `get_person_papers` | Papers associated with a person |
 | `add_person` | Create a person node |
 | `create_project` | Create a new project |
-| `upload_pdf` | Add a paper with its PDF (local path, URL, arXiv id or DOI) |
+| `upload_pdf` | Add a paper with its PDF (local path, URL, arXiv id or DOI). Returns at once with a `job_id`; the ingest runs in the background |
+| `upload_status` | Status of upload jobs (`job_ids`, or `recent=N`): queued / running / done / failed, `paper_id`, `url`, `has_text`, `error`, elapsed seconds |
 | `find_duplicates` | Duplicate groups, each with the paper to keep |
 | `merge_papers` | Merge duplicates into one paper, nothing lost (`dry_run` by default) |
 | `update_paper_metadata` | Correct title, year, venue, DOI, abstract or the author list |
 | `regenerate_summary` | Re-run the AI summary from the stored full text |
 | `delete_paper` | Delete a paper with its note, highlights and PDF (needs `confirm=true`) |
+| `find_similar_papers` / `papers_like` | Nearest papers to a text or a library paper, in the library and the feed ([similar papers](similar-search.md)) |
+| `feed_for_project` | New [feed](paper-feed.md) papers closest to one project, best first, with percentile, closeness and the nearest project paper |
+| `feed_projects` | Every project with its closest new feed papers, plus the closest to the whole library |
 | `list_conferences` | Conference-years the [conference explorer](conferences.md) has loaded |
 | `conference_topic` | Who publishes on a topic at a conference: top universities and companies, area mix, closest papers; `conference="all"` for every loaded conference with papers per 1,000 per conference and the trend over years |
 | `conference_institution` | One institution at a conference: rank, counts, area mix, collaborators, papers |
@@ -121,9 +127,14 @@ flowchart LR
 ```
 
 !!! note "PDF upload via MCP"
-    `upload_pdf(source, project)` runs one paper through the full upload pipeline. `source` is a
-    local PDF path, a PDF URL, an arXiv id or a DOI. Local paths must lie under `HOST_IMPORT_ROOT`
-    (e.g. `/srv/papers`), which is mounted read-only into the backend container.
+    `upload_pdf(source, project, wait=False)` starts one paper through the full upload pipeline and
+    returns at once with `{job_id, status, paper_id, poll_with: "upload_status"}`; the ingest (2
+    minutes or more) runs in the background. Poll `upload_status(job_ids=[...])` every 20-30 s and
+    never block on it. `wait=True` blocks until done (old behaviour; agent harnesses may time out).
+    The same file uploaded again returns the existing job or paper. A job cut off by a restart reads
+    `failed: interrupted`; call `upload_pdf` again. `source` is a local PDF path, a PDF URL, an arXiv
+    id or a DOI. Local paths must lie under `HOST_IMPORT_ROOT` (e.g. `/srv/papers`), which is mounted
+    read-only into the backend container.
 
 ---
 

@@ -44,6 +44,8 @@ class PaperOut(BaseModel):
     summary: str | None = None
     drive_file_id: str | None = None
     citation_count: int | None = None
+    citation_count_source: str | None = None       # "openalex" | "semanticscholar"
+    citation_count_updated_at: str | None = None   # services/citation_counts.py
     metadata_source: str | None = None
     created_at: str
     venue: str | None = None
@@ -85,6 +87,17 @@ class PersonUpdate(BaseModel):
     website_url: str | None = None
     skills: str | None = None
     startup_roles: str | None = None
+
+
+class PersonListOut(BaseModel):
+    """One row of GET /people. Only the fields in db.queries.people.LIST_FIELDS (+ paper_count):
+    the list goes out once per person to every page that picks a person."""
+    id: str
+    name: str
+    affiliation: str | None = None
+    citation_count: int | None = None
+    h_index: int | None = None
+    paper_count: int = 0
 
 
 class PersonOut(BaseModel):

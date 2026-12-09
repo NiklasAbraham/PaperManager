@@ -19,6 +19,9 @@ os.environ.setdefault("REFERENCE_ID_CHECK", "0")
 # fixtures wipe and reload the database behind its back, so it is off here and
 # test_library_search_cache.py turns it on for its own checks.
 os.environ.setdefault("LIBRARY_SEARCH_CACHE", "0")
+# The citation-count refresher (services/citation_counts.py) asks OpenAlex and Semantic Scholar;
+# never in tests.
+os.environ.setdefault("CITATION_COUNTS", "0")
 # The token ledger (services/usage) records every SDK call; keep test calls out of the real
 # backend/data/usage.sqlite.
 import tempfile as _tempfile
@@ -69,6 +72,17 @@ def _neo4j_schema():
     with driver.session() as session:
         session.run("CALL db.awaitIndexes(120)").consume()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _isolated_vector_store(tmp_path_factory, monkeypatch):
+    """Every test gets its own, empty vector store directory (services/vectorstore)."""
+    from services import vectorstore
+
+    monkeypatch.setenv("VECTOR_STORE_DIR", str(tmp_path_factory.mktemp("vectors")))
+    vectorstore.reset()
+    yield
+    vectorstore.reset()
 
 
 @pytest.fixture(autouse=True)

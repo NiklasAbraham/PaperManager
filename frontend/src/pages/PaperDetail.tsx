@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import { mdPlugins, inlineMd } from "../lib/markdown";
-import { apiFetch, extractReferences, aiExtractReferences, saveReferences, listReferences, importReference, listReferenceImports, suggestTags, applyTags, createStandaloneTag, suggestTopics, fetchFigures, fetchTables, extractFiguresForPaper, chatWithFigure, deletePaper, removeAuthor, addAuthorByName, aiExtractAuthors, fetchGraph, fetchPaperInvolves, regenerateSummary, updatePaper, refetchPdf, reextractAbstract, aiExtractMetadata, parsePdf, fetchPaperProjects, listProjects, addPaperToProject, removePaperFromProject, getPaperClaims, extractPaperClaims, getRelatedPapers, discoverAdd, listAnnotations, exportPaperMarkdown, getOrCreatePerson, linkPersonInvolves, listConcepts } from "../api/client";
+import { apiFetch, extractReferences, aiExtractReferences, saveReferences, listReferences, importReference, listReferenceImports, suggestTags, applyTags, createStandaloneTag, suggestTopics, fetchFigures, fetchTables, extractFiguresForPaper, chatWithFigure, deletePaper, removeAuthor, addAuthorByName, aiExtractAuthors, fetchGraph, fetchPaperInvolves, regenerateSummary, updatePaper, refetchPdf, pullPaperPdf, reextractAbstract, aiExtractMetadata, parsePdf, fetchPaperProjects, listProjects, addPaperToProject, removePaperFromProject, getPaperClaims, extractPaperClaims, getRelatedPapers, discoverAdd, listAnnotations, exportPaperMarkdown, getOrCreatePerson, linkPersonInvolves, listConcepts } from "../api/client";
 import NoteEditor from "../components/NoteEditor";
 import ChatPanel from "../components/ChatPanel";
 import EditPaperModal from "../components/EditPaperModal";
@@ -17,6 +17,7 @@ import OnboardingModal from "../components/OnboardingModal";
 import { useAppSettings } from "../contexts/SettingsContext";
 import { notify } from "../lib/notify";
 import { fastModelLabel, instanceInfo } from "../lib/instance";
+import { citationSourceLine, citationsPerYear } from "../lib/citations";
 import type { ReferenceImportJob } from "../api/client";
 import type { Paper, Person, Topic, Tag, Reference, Figure, PaperTable, GraphData, ParsedMeta, T_IngestOut, Claim, RelatedPaper, Annotation, AnnotationColor, Concept, ConceptsBackend, ConceptGeneration } from "../types";
 
@@ -43,6 +44,12 @@ interface PaperFull extends Paper {
 }
 
 type RightTab = "notes" | "chat" | "highlights" | "concepts" | "tour";
+
+/** The newest "Pull PDF" job of this paper, if any. */
+function latestPull(jobs: ReferenceImportJob[], paperId: string): ReferenceImportJob | null {
+  const own = jobs.filter((j) => j.self_pull && j.stub_id === paperId);
+  return own.length ? own[own.length - 1] : null;
+}
 
 export default function PaperDetail() {
   const { id } = useParams<{ id: string }>();
@@ -211,6 +218,8 @@ export default function PaperDetail() {
     apiFetch<Topic[]>(`/papers/${id}/topics`).then(setTopics).catch(() => {});
     apiFetch<Tag[]>(`/papers/${id}/tags`).then(setTags).catch(() => {});
     listReferenceImports(id).then(setRefJobs).catch(() => {});
+    setPullJob(null);
+    listReferenceImports().then((jobs) => setPullJob(latestPull(jobs, id))).catch(() => {});
     listReferences(id)
       .then(({ references, cited_by }) => { setReferences(references); setCitedBy(cited_by); })
       .catch(() => {});
@@ -224,9 +233,24 @@ export default function PaperDetail() {
     const onUpdate = (e: Event) => {
       const jobs = (e as CustomEvent<ReferenceImportJob[]>).detail ?? [];
       setRefJobs(jobs.filter((j) => j.source_paper_id === id));
+      const pull = latestPull(jobs, id);
+      if (pull) setPullJob(pull);
     };
     const onFinished = (e: Event) => {
       const job = (e as CustomEvent<ReferenceImportJob>).detail;
+      if (job?.self_pull && job.stub_id === id) {
+        setPullJob(job);
+        if (job.status !== "done") return;
+        // The paper now has its PDF, text, summary and authors: reload it (or follow a merge)
+        if (job.paper_id && job.paper_id !== id) { navigate(`/paper/${job.paper_id}`); return; }
+        apiFetch<PaperFull>(`/papers/${id}`).then(setPaper).catch(() => {});
+        apiFetch<Person[]>(`/papers/${id}/authors`).then(setAuthors).catch(() => {});
+        apiFetch<Topic[]>(`/papers/${id}/topics`).then(setTopics).catch(() => {});
+        listReferences(id)
+          .then(({ references, cited_by }) => { setReferences(references); setCitedBy(cited_by); })
+          .catch(() => {});
+        return;
+      }
       if (job?.source_paper_id !== id) return;
       listReferences(id)
         .then(({ references, cited_by }) => { setReferences(references); setCitedBy(cited_by); })
@@ -393,6 +417,9 @@ export default function PaperDetail() {
   const [editOpen, setEditOpen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [refetching, setRefetching] = useState(false);
+  // "Pull PDF" in the top bar: the background job fetching this paper's own open-access PDF
+  const [pullJob, setPullJob] = useState<ReferenceImportJob | null>(null);
+  const [pullStartError, setPullStartError] = useState<string | null>(null);
   const [refetchError, setRefetchError] = useState<string | null>(null);
   const [extractingAbstract, setExtractingAbstract] = useState(false);
   const [extractAbstractError, setExtractAbstractError] = useState<string | null>(null);
@@ -960,6 +987,46 @@ export default function PaperDetail() {
           >
             .pdf
           </button>
+
+          {/* Pull PDF: a paper in the library without its PDF (citation stub, metadata import) */}
+          {!paper.drive_file_id && (() => {
+            const active = pullJob?.status === "queued" || pullJob?.status === "running";
+            const failed = pullStartError ?? (pullJob?.status === "error" ? pullJob.error : null);
+            const canPull = Boolean(paper.doi);
+            return (
+              <button
+                onClick={async () => {
+                  if (!id || active) return;
+                  setPullStartError(null);
+                  try {
+                    setPullJob(await pullPaperPdf(id));
+                  } catch (e) {
+                    setPullStartError(e instanceof Error ? e.message : "Pull failed");
+                  }
+                }}
+                disabled={active || !canPull}
+                title={
+                  !canPull ? "No DOI or arXiv id to find a PDF by: add one, or upload the PDF"
+                  : active ? pullJob?.step
+                  : failed ? `Last pull failed: ${failed}`
+                  : "Fetch the open-access PDF (arXiv, bioRxiv, Unpaywall) and run the full import"
+                }
+                className={`text-xs px-2.5 py-1 rounded-lg font-medium flex items-center gap-1.5 transition-colors disabled:cursor-not-allowed ${
+                  failed && !active
+                    ? "bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
+                    : "bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-60"
+                }`}
+              >
+                {active && (
+                  <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                  </svg>
+                )}
+                {active ? (pullJob?.status === "queued" ? "Queued…" : "Pulling PDF…") : failed ? "Retry pull" : "↓ Pull PDF"}
+              </button>
+            );
+          })()}
 
         </div>
       </div>
@@ -1735,7 +1802,16 @@ export default function PaperDetail() {
                     {paper.citation_count != null && (
                       <div>
                         <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Citations</p>
-                        <p className="text-xs text-gray-600">{paper.citation_count.toLocaleString()}</p>
+                        <p className="text-xs text-gray-600">
+                          {paper.citation_count.toLocaleString()}
+                          {citationsPerYear(paper.citation_count, paper.year) != null &&
+                            ` · ${citationsPerYear(paper.citation_count, paper.year)!.toLocaleString()} per year`}
+                        </p>
+                        {citationSourceLine(paper.citation_count_source, paper.citation_count_updated_at) && (
+                          <p className="text-[10px] text-gray-400">
+                            {citationSourceLine(paper.citation_count_source, paper.citation_count_updated_at)}
+                          </p>
+                        )}
                       </div>
                     )}
                     {paper.metadata_source && (
@@ -1927,8 +2003,9 @@ export default function PaperDetail() {
                 </MetaSection>
 
                 {/* AI Summary */}
-                {/* Re-fetch PDF — shown when paper has no PDF or missing authors/abstract */}
-                {(paper.doi?.startsWith("arXiv:") || paper.doi?.startsWith("10.1101/")) && (
+                {/* Re-fetch PDF — re-run extraction on a paper that has its PDF; without one,
+                    "Pull PDF" in the top bar runs the full import instead */}
+                {paper.drive_file_id && (paper.doi?.startsWith("arXiv:") || paper.doi?.startsWith("10.1101/")) && (
                   <MetaSection title="PDF & extraction">
                     <p className="text-xs text-gray-500 mb-2">
                       {paper.drive_file_id

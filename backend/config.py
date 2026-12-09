@@ -131,7 +131,7 @@ class Settings(BaseSettings):
     reports_claude_model: str = "claude-sonnet-4-6"
     reports_evidence_chars: int = 0  # evidence budget per section; 0 = by provider
 
-    # Project wikis (services/wiki, .specs/018_wiki.md): keep built wikis up to date in the background.
+    # Project wikis (services/wiki, .specs/024_project_wiki.md): keep built wikis up to date in the background.
     wiki_auto: bool = True
 
     # Suggestions (.specs/015_suggestions.md): the knowledge chat may propose an improvement.

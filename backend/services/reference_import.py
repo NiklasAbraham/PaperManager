@@ -15,6 +15,11 @@ a drag-and-drop upload does, without asking anything:
 3. Apply the tags the tag suggester picks from the existing tag set, save the
    paper's own references (if asked), and regenerate a failed summary.
 
+The same job pulls the PDF of a paper that is already in the library without
+one (``self_pull``: the "Pull PDF" button on the paper page). It then fills that
+paper in place and never falls back to metadata, adds no "from-references" tag
+and no suggested tags: no open PDF is an error the page shows.
+
 Jobs run one at a time on a single worker thread (one GPU is shared by Docling
 and the LLM proxy) and live in memory: the frontend polls ``list_jobs``.
 """
@@ -110,8 +115,11 @@ def start_job(
     claims_model: str = "litellm",
     skip_embedding: bool = False,
     save_references: bool = True,
+    self_pull: bool = False,
 ) -> dict:
-    """Queue a reference import; an active job for the same stub/DOI is reused."""
+    """Queue a reference import; an active job for the same stub/DOI is reused.
+
+    `self_pull`: `stub_id` is a library paper without a PDF whose own PDF is wanted."""
     key = stub_id or (doi or url or "").lower()
     with _lock:
         for j in _jobs.values():
@@ -131,6 +139,7 @@ def start_job(
             "tags_applied": [],
             "merged": False,
             "error": None,
+            "self_pull": self_pull,
             "created_at": _now(),
             "updated_at": _now(),
             "_key": key,
@@ -243,6 +252,8 @@ def _run(job_id: str, *, user_name, claims_model, skip_embedding, save_reference
                 _update(job_id, step="Importing PDF (summary, figures, claims…)", pdf=True)
                 paper = _upload(client, headers, data, pdf_name(entry), claims_model, skip_embedding,
                                 stub and stub["id"])
+            elif job.get("self_pull"):
+                raise RuntimeError(f"No open-access PDF found ({source}). Upload the PDF by hand.")
             else:
                 murl = _metadata_url(entry, doi, job["url"])
                 if not murl:
@@ -265,16 +276,17 @@ def _run(job_id: str, *, user_name, claims_model, skip_embedding, save_reference
                 with driver.session() as s:
                     s.run("MATCH (a:Paper {id: $a}), (b:Paper {id: $b}) WHERE a <> b "
                           "MERGE (a)-[:CITES]->(b)", a=job["source_paper_id"], b=paper_id)
-            tag_paper(driver, paper_id, "from-references")
             _update(job_id, paper_id=paper_id, merged=merged)
 
             full = get_paper(driver, paper_id) or {}
-            _update(job_id, step="Tagging", title=full.get("title") or job["title"])
-            try:
-                tags = _auto_tags(client, headers, full | {"id": paper_id})
-                _update(job_id, tags_applied=tags)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("Reference import: auto tags failed (non-fatal) | %s", exc)
+            if not job.get("self_pull"):
+                tag_paper(driver, paper_id, "from-references")
+                _update(job_id, step="Tagging", title=full.get("title") or job["title"])
+                try:
+                    tags = _auto_tags(client, headers, full | {"id": paper_id})
+                    _update(job_id, tags_applied=tags)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Reference import: auto tags failed (non-fatal) | %s", exc)
 
             refs = paper.get("references_found") or []
             if save_references and refs:

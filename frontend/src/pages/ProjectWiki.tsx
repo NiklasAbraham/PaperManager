@@ -31,7 +31,7 @@ function ModelSelect({ data, value, onChange }: { data: WikiOverview; value: Wik
   );
 }
 
-/** /projects/:id/wiki/:slug: the project's LLM-written wiki (.specs/018_wiki.md). */
+/** /projects/:id/wiki/:slug: the project's LLM-written wiki (.specs/024_project_wiki.md). */
 export default function ProjectWiki() {
   const { id = "", slug = "index" } = useParams();
   const navigate = useNavigate();

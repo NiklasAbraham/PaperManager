@@ -14,11 +14,11 @@ Three requests start as soon as you drop a file. Nothing is saved.
 
 | Step | What runs | Cost |
 |------|-----------|------|
-| Extract raw text | pypdf | local, fast |
+| Extract raw text | pypdf, page by page (a page it cannot parse is skipped, see below) | local, fast |
 | Find DOI / arXiv ID | regex on first page | local, fast |
 | Metadata lookup | Semantic Scholar → CrossRef API | network |
 | LiteLLM fallback | first 3 000 chars | local, ~2 s |
-| Heuristics fallback | first-line title, year regex | local, instant |
+| Heuristics fallback | first line that is not a running head as title, year regex | local, instant |
 | Abstract extraction | regex → Claude Haiku if needed | conditional |
 
 **1b — Layout** (`POST /papers/preprocess`)
@@ -125,6 +125,31 @@ These steps are purely interactive and make no AI calls.
 
 ---
 
+## Text extraction and pages pypdf cannot parse
+
+`services/pdf_parser.extract_text` reads the PDF one page at a time. A page that pypdf
+cannot parse is skipped and logged (`PDF text extraction: skipped 1 of 24 pages: 14
+(LimitReachedError)`); the rest of the text is kept. Nature articles need this: their
+Extended Data figure pages hold vector drawings whose content stream overruns pypdf's
+per-stream token budget (`LimitReachedError: Reached maximum number of tokens per stream`).
+
+Until 3 Dec 2026 all pages shared one `try`, so that single page cost the whole paper its
+text. The upload then saved the PDF with an empty `raw_text`: no summary, claims, references
+or DOI, junk topics, and the title from the queue preview's first line, which for Nature is
+the running head `Nature | www.nature.com | 1`. The heuristic title now skips running heads
+(lines with two `|` separators, a URL, a page number, `Article`, `Check for updates`).
+
+When the upload ends with no text at all (a scan without a text layer), the backend logs
+`UPLOAD no text extracted from <file>`.
+
+Papers saved before the fix recover on their own: the endpoints that work on the text
+(re-extract metadata / abstract, AI metadata, AI authors, regenerate summary, extract
+references, the MCP `regenerate_summary` tool) call `services/stored_text.require_paper_text`,
+which extracts the text from the stored PDF once and saves it on the paper. They answer
+422 only when there is no PDF ("upload the PDF first") or the PDF has no text layer.
+
+---
+
 ## Why extract_metadata runs twice
 
 Stage 1 (`/papers/parse`) extracts metadata to pre-fill the modal.
@@ -190,7 +215,7 @@ These only run when you explicitly trigger them from the paper detail page:
 
 | Action | Endpoint | What it does |
 |--------|----------|--------------|
-| Regenerate summary | `POST /{id}/regenerate-summary` | Re-runs Claude summary on stored raw_text |
+| Regenerate summary | `POST /{id}/regenerate-summary` | Re-runs Claude summary on stored raw_text (recovered from the stored PDF when empty) |
 | Re-extract abstract | `POST /{id}/reextract-abstract` | Regex + Claude Haiku on raw_text |
 | Re-extract references | `GET /{id}/ai-extract-references` | Forces Claude Haiku reference extraction |
 | Extract figures | triggered from Figures tab | Re-runs Docling / pypdf pipeline |

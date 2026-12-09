@@ -725,7 +725,33 @@ def map_dir() -> Path:
     return Path(tempfile.gettempdir())
 
 
+def _store_meta() -> dict | None:
+    """Facts about the library vector store (services.vectorstore), the source of truth for the vectors:
+    ``saved_at`` (generation and last update, changes whenever a vector is written), ``n``, ``model``, ``dim``.
+    None while the store is missing, empty or stale (built with another embedding model): the legacy export
+    files are used then, as before the vector store existed."""
+    try:
+        from services.library_search import semantic
+        st = semantic.peek()
+        if st is None:
+            return None
+        m = st.manifest()
+        if m is None or st.is_stale():
+            return None
+        n = st.count()
+        if n == 0:
+            return None
+        return {"saved_at": f"{m.generation}@{m.updated_at}", "n": n, "model": m.model, "dim": m.dim, "source": "store"}
+    except Exception:  # noqa: BLE001 — the map must never fail because a store cannot be opened
+        return None
+
+
 def _read_meta(edir: Path) -> dict | None:
+    """Fingerprint of the embeddings the layout is made from: the vector store when it holds the
+    current model's vectors, else the legacy ``meta.json`` next to ``emb.npy`` in ``edir``."""
+    sm = _store_meta()
+    if sm is not None:
+        return sm
     mp = edir / "meta.json"
     try:
         mt = mp.stat().st_mtime
@@ -737,7 +763,8 @@ def _read_meta(edir: Path) -> dict | None:
         raw = json.loads(mp.read_text())
     except (OSError, ValueError):
         return None
-    meta = {"saved_at": raw.get("saved_at"), "n": len(raw.get("ids", [])), "ids": raw.get("ids", [])}
+    meta = {"saved_at": raw.get("saved_at"), "n": len(raw.get("ids", [])), "ids": raw.get("ids", []),
+            "model": raw.get("model"), "dim": raw.get("dim"), "source": "file"}
     _cache["meta_mtime"], _cache["meta"] = mt, meta
     return meta
 
@@ -750,12 +777,21 @@ def _load_layout_file() -> dict | None:
         return None
 
 
+def _space_changed(layout: dict | None, meta: dict | None) -> bool:
+    """The layout was made from vectors of another model or dimension than the current ones (both recorded)."""
+    if not layout or not meta:
+        return False
+    lm, mm = layout.get("model"), meta.get("model")
+    ld, md = layout.get("dim"), meta.get("dim")
+    return bool((lm and mm and lm != mm) or (ld and md and ld != md))
+
+
 def _is_stale(layout: dict | None, meta: dict | None) -> bool:
     if meta is None:
         return False
     if layout is None:
         return True
-    return layout.get("emb_saved_at") != meta["saved_at"] or layout.get("n") != meta["n"]
+    return layout.get("emb_saved_at") != meta["saved_at"] or layout.get("n") != meta["n"] or _space_changed(layout, meta)
 
 
 def seed_init(X: np.ndarray, ids: list[str], prev: dict | None, rng_seed: int = 0) -> np.ndarray | None:
@@ -784,20 +820,39 @@ def seed_init(X: np.ndarray, ids: list[str], prev: dict | None, rng_seed: int = 
     return init
 
 
-def build_layout_file(edir: Path | None = None, seed: int = 0) -> dict:
-    """Compute and persist the layout from the embedding files. Blocking; run in a thread."""
-    edir = edir or emb_dir()
-    t0 = time.perf_counter()
+def _load_vectors(edir: Path) -> tuple[list[str], np.ndarray, dict]:
+    """(ids, unit vectors (n, d), meta) of the library: the vector store (opened read-only, so a child
+    process never competes with the backend's writer) when it holds the current model's vectors, else
+    the legacy ``emb.npy`` + ``meta.json`` in ``edir``. The dimension is whatever the vectors have."""
+    try:
+        from services import vectorstore
+        st = vectorstore.get_store("library", create=False, follow=True)
+        m = st.manifest() if st is not None else None
+        if st is not None and m is not None and not st.is_stale() and st.count() > 0:
+            ids, X = st.all_vectors()
+            return list(ids), np.asarray(X, dtype=np.float32), {
+                "saved_at": f"{m.generation}@{m.updated_at}", "model": m.model, "dim": m.dim}
+    except Exception:  # noqa: BLE001 — fall back to the files
+        log.warning("topic map: the library vector store could not be read, using the export files", exc_info=True)
     meta = json.loads((edir / "meta.json").read_text())
     ids = list(meta["ids"])
     X = np.load(edir / "emb.npy")
     if X.shape[0] != len(ids):
         raise ValueError(f"emb.npy has {X.shape[0]} rows but meta.json lists {len(ids)} ids")
+    return ids, X, {"saved_at": meta.get("saved_at"), "model": meta.get("model"), "dim": int(X.shape[1])}
+
+
+def build_layout_file(edir: Path | None = None, seed: int = 0) -> dict:
+    """Compute and persist the layout from the library vectors (vector store, else the export files).
+    Blocking; run in a thread or the child process."""
+    edir = edir or emb_dir()
+    t0 = time.perf_counter()
+    ids, X, meta = _load_vectors(edir)
     prev = _cache["layout"] or _load_layout_file()
     init = seed_init(X, ids, prev, seed)
     xy = compute_layout(X, seed=seed, init=init)
     layout = {"ids": ids, "x": [float(v) for v in xy[:, 0]], "y": [float(v) for v in xy[:, 1]],
-              "emb_saved_at": meta.get("saved_at"), "n": len(ids),
+              "emb_saved_at": meta.get("saved_at"), "n": len(ids), "model": meta.get("model"), "dim": meta.get("dim"),
               "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "seconds": round(time.perf_counter() - t0, 1), "seed": seed, "seeded": init is not None}
     f = map_dir() / "layout.json"
@@ -1014,6 +1069,10 @@ def _needs_layout(layout: dict | None, meta: dict | None) -> bool:
         return True
     if not _is_stale(layout, meta):
         return False
+    if _space_changed(layout, meta):          # another model or dimension: the old picture does not fit the new vectors
+        return True
+    if not layout.get("model") and meta.get("model"):    # made before the layout recorded its model: once, at once
+        return True
     n_old = max(1, int(layout.get("n") or 0))
     if abs(meta["n"] - n_old) / n_old > BIG_CHANGE:
         return True
@@ -1056,6 +1115,20 @@ def _schedule(layout: dict | None, attrs: dict, need_layout: bool, edir: Path) -
         fut = _cache["job"]
     fut.add_done_callback(_on_job_done)
     return current
+
+
+def current_layout() -> dict | None:
+    """The cached layout (``ids``, ``x``, ``y``, ...), loaded from ``layout.json`` on first use; None before
+    the first build. Read by the map explorer's overlays (services.map_explorer)."""
+    with _lock:
+        if _cache["layout"] is None:
+            _cache["layout"] = _load_layout_file()
+        return _cache["layout"]
+
+
+def library_meta() -> dict | None:
+    """Fingerprint of the current library vectors (see ``_read_meta``)."""
+    return _read_meta(emb_dir())
 
 
 def get_topic_map(driver, refs: bool = True, clusters: int | None = None) -> dict:

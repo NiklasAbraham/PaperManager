@@ -27,14 +27,31 @@ def extract_text(pdf_bytes: bytes, max_pages: int | None = None) -> str:
     max_pages limits how many leading pages are read — used by the upload-queue
     preview, where only the first page or two is needed for metadata and reading
     a full 100+ page document would be needlessly slow (pypdf is CPU-bound).
+
+    Pages are read one at a time and a page pypdf cannot parse is skipped. Nature's
+    Extended Data figures overrun pypdf's per-stream token budget (LimitReachedError);
+    when all pages shared one try, that single page threw away the text of the whole
+    paper, which was then saved with no raw_text and a running head as its title.
     """
     try:
         reader = PdfReader(BytesIO(pdf_bytes))
-        pages_iter = reader.pages if max_pages is None else reader.pages[:max_pages]
-        pages = [page.extract_text() or "" for page in pages_iter]
-        return "\n".join(pages).strip()
-    except Exception:
+        n_pages = len(reader.pages)
+    except Exception as exc:
+        log.warning("PDF text extraction: could not open the PDF (%s)", exc)
         return ""
+    if max_pages is not None:
+        n_pages = min(n_pages, max_pages)
+    pages: list[str] = []
+    skipped: list[str] = []
+    for i in range(n_pages):
+        try:
+            pages.append(reader.pages[i].extract_text() or "")
+        except Exception as exc:
+            skipped.append(f"{i + 1} ({type(exc).__name__})")
+    if skipped:
+        log.warning("PDF text extraction: skipped %d of %d pages: %s",
+                    len(skipped), n_pages, ", ".join(skipped))
+    return "\n".join(pages).strip()
 
 
 # ── DOI / arXiv ID detection ─────────────────────────────────────────────────
@@ -232,9 +249,23 @@ def extract_abstract_with_ai(text: str, document_type: str | None = None) -> str
 
 # ── Layer 3: regex heuristics ─────────────────────────────────────────────────
 
+# Running heads and folios printed above the title on page 1, e.g. Nature's
+# "Nature | www.nature.com | 1" and "2 | Nature | www.nature.com", or a lone "Article".
+_RUNNING_HEAD_RE = re.compile(
+    r"www\.|https?://|^\d+\s*\||\|\s*\d+$"
+    r"|^(?:article|letter|review|research article|open access|check for updates)$",
+    re.IGNORECASE,
+)
+
+
+def _is_running_head(line: str) -> bool:
+    return (line.count("|") >= 2 or bool(_RUNNING_HEAD_RE.search(line))
+            or not re.search(r"[^\W\d_]{3}", line))
+
+
 def extract_metadata_heuristic(text: str) -> dict:
     lines = [l.strip() for l in text.split("\n") if l.strip()]
-    title = lines[0] if lines else "Unknown"
+    title = next((l for l in lines if not _is_running_head(l)), lines[0] if lines else "Unknown")
     pub = _PUBLISHED_YEAR_RE.search(text[:3000])
     year_match = pub or YEAR_RE.search(text[:3000])
     year = int((pub.group(1) if pub else year_match.group())) if year_match else None

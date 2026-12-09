@@ -1,4 +1,4 @@
-"""Project wiki (.specs/018_wiki.md): an LLM-written, multi-page markdown wiki per project.
+"""Project wiki (.specs/024_project_wiki.md): an LLM-written, multi-page markdown wiki per project.
 
 (:Project)-[:HAS_WIKI]->(w:Wiki)-[:HAS_PAGE]->(pg:WikiPage)
 (pg)-[:CITES_PAPER]->(:Paper)          papers the page cites

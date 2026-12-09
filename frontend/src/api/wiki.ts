@@ -1,5 +1,5 @@
 /**
- * Typed API for project wikis (.specs/018_wiki.md): an LLM-written, multi-page markdown wiki
+ * Typed API for project wikis (.specs/024_project_wiki.md): an LLM-written, multi-page markdown wiki
  * per project, built and kept up to date in the background.
  */
 import { apiFetch } from "./client";

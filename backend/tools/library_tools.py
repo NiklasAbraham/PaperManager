@@ -19,6 +19,7 @@ from mcp.server.fastmcp import FastMCP
 from config import settings
 from db.connection import get_driver
 from db.queries.visibility import paper_visibility_clause
+from services import followups as _fu
 from services.library_lookup import lookup as _lookup
 from services.library_search.engine import Filters, search as _search
 from tools._compact import json_tool
@@ -167,7 +168,9 @@ def register(mcp: FastMCP):
         later). The same paper twice in the batch is created once (`same_as`). `project` (name
         or id) must exist (create_project first); every paper is linked, existing links kept.
         With `path` the file is rewritten with each entry's paperId, url and status
-        (present|added). `dry_run` reports the same counts and writes nothing.
+        (present|added); if the server cannot write it (read-only mount) the papers are still
+        added and linked, `written` is false with `write_error`, and the client writes the
+        file from `items`. `dry_run` reports the same counts and writes nothing.
 
         Returns compact JSON: counts (present, added, same_in_batch, linked) and per entry
         {i, title, status, id, kind (id|doi|title_exact|title_prefix), url}; `duplicates`
@@ -336,3 +339,94 @@ def register(mcp: FastMCP):
             out = [{"paper_id": r["id"], "title": r["title"], "url": _url(r["id"]),
                     **_split_note(r["content"], full=False), "updated_at": r["updated_at"]} for r in rows]
         return {"count": len(out), "notes": out}
+
+    @json_tool(mcp)
+    def list_followups(paper_id: str = "", project: str = "", unanswered_only: bool = True, limit: int = 50) -> dict:
+        """The user's PDF highlight comments that are questions or requests to you
+        ("explain walk-jump to me", "did they try other sigma?", "get me this paper"),
+        newest first, with `answered` true/false. Call it at the start of a session on a
+        paper or project to see what is waiting; answer them, then call answer_followups.
+
+        Heuristic (deliberately simple): a comment is a follow-up when it contains "?" or
+        one of the cue words/phrases explain, get, need, find, check, add, give me, please,
+        what, why, how, is it, did they, slides (plus show me, tell me, look up, summarise,
+        compare, derive, clarify) as whole words. Descriptive tags ("THESIS key sentences")
+        are not. `answered` = the paper's note holds a `<!-- followup:<annotation_id> -->`
+        marker written by answer_followups. Restrict by `paper_id` or `project` (name or id)."""
+        vis, vis_params = paper_visibility_clause("p")
+        with get_driver().session() as s:
+            rows = list(s.run(
+                f"""MATCH (p:Paper)-[:HAS_ANNOTATION]->(a:Annotation)
+                    WHERE {vis} AND {_project_filter('p')} AND ($pid = '' OR p.id = $pid)
+                      AND coalesce(a.note, '') <> ''
+                    RETURN p.id AS id, p.title AS title, a,
+                           head([(p)-[:HAS_NOTE]->(n:Note) | n.content]) AS note
+                    ORDER BY a.created_at DESC""",
+                project=project.strip(), pid=paper_id.strip(), **vis_params))
+        out = []
+        for r in rows:
+            h = _highlight(dict(r["a"]))
+            if not _fu.is_followup(h["comment"]):
+                continue
+            h["answered"] = h["annotation_id"] in _fu.answered_ids(r["note"])
+            if unanswered_only and h["answered"]:
+                continue
+            if len(h["text"]) > _HIGHLIGHT_MAX:
+                h["text"], h["truncated"] = h["text"][:_HIGHLIGHT_MAX] + "…", True
+            out.append({"paper_id": r["id"], "title": r["title"], "url": _url(r["id"]), **h})
+        out = out[: max(1, min(int(limit), 200))]
+        return {"count": len(out), "unanswered_only": unanswered_only, "followups": out}
+
+    @json_tool(mcp)
+    def answer_followups(paper_id: str, answers: list[dict], session: str = "") -> dict:
+        """Write your answers to the user's highlight follow-ups back onto the paper, so he
+        finds them in the paper's note next to his highlights. CALL THIS AFTER ANSWERING
+        highlight follow-ups (list_followups) in a chat, every time, once per paper.
+
+        `answers`: list of {annotation_id (optional), question (optional, used when there is
+        no annotation), answer (markdown, LaTeX allowed)}. With an annotation_id the section
+        quotes the highlighted text (page number) and his comment, taken from the paper's
+        highlights. One block `**Claude (<date>):** Follow-ups` is appended to the note, one
+        `### ` section per answer, each marked `<!-- followup:<annotation_id> -->`. Idempotent
+        per annotation: answering one again replaces its section in place. The user's own
+        text above the first `---` separator is never modified. `session`: optional label of
+        the chat, shown in the block header. Returns the note `url`, `answered` and
+        `replaced` annotation ids, and `unknown_annotations` (ids not on this paper; those
+        answers are written without the quote)."""
+        if not isinstance(answers, list) or not answers:
+            return {"paper_id": paper_id, "error": "answers must be a non-empty list"}
+        items = [a for a in answers if isinstance(a, dict) and (a.get("answer") or "").strip()]
+        if not items:
+            return {"paper_id": paper_id, "error": "no item has a non-empty `answer`"}
+        driver = get_driver()
+        with driver.session() as s:
+            r = s.run(
+                """MATCH (p:Paper {id: $id})
+                   RETURN p.title AS title,
+                          [(p)-[:HAS_ANNOTATION]->(a:Annotation) | a] AS anns""", id=paper_id).single()
+        if not r:
+            return {"paper_id": paper_id, "error": f"Paper {paper_id} not found"}
+        by_id = {a.get("id"): dict(a) for a in r["anns"]}
+        unknown, filled = [], []
+        for it in items:
+            it = dict(it)
+            aid = (it.get("annotation_id") or "").strip()
+            a = by_id.get(aid) if aid else None
+            if aid and not a:
+                unknown.append(aid)
+                it["annotation_id"] = ""
+            if a:
+                it.update(highlighted_text=a.get("highlighted_text") or "", comment=a.get("note") or "",
+                          page=a.get("page_number"))
+            filled.append(it)
+        from datetime import date
+        from db.queries.notes import get_paper_note, upsert_note, set_mentions
+        from services.note_parser import parse_mentions
+        note = get_paper_note(driver, paper_id)
+        text, answered, replaced = _fu.apply_answers((note or {}).get("content", ""), filled,
+                                                     date.today().isoformat(), session.strip())
+        saved = upsert_note(driver, paper_id, text)
+        m = parse_mentions(text)
+        set_mentions(driver, saved["id"], m["people"], m["topics"])
+        return {"paper_id": paper_id, "title": r["title"], "url": _url(paper_id), "answered": answered,
+                "replaced": replaced, "unknown_annotations": unknown, "sections": len(filled)}

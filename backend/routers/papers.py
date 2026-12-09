@@ -25,6 +25,7 @@ from db.queries.references import create_or_link_reference, get_references, get_
 from db.queries.figures import list_figures, delete_figures_for_paper
 from services.note_parser import parse_mentions
 from services.pdf_parser import extract_metadata
+from services.stored_text import paper_text, require_paper_text
 from services.metadata_from_url import resolve_url
 from services.metadata_lookup import get_related_papers
 from services.drive import upload_pdf, get_file_url, delete_file, download_pdf
@@ -53,6 +54,16 @@ def reference_imports(source_paper_id: Optional[str] = None):
     """Background reference imports of the last hours (queued/running/done/error)."""
     from services.reference_import import list_jobs
     return list_jobs(source_paper_id)
+
+
+@router.get("/reference-imports/{job_id}")
+def reference_import_job(job_id: str):
+    """One background import job (reference pull or a paper's own PDF pull)."""
+    from services.reference_import import get_job
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="No such import job")
+    return job
 
 
 @router.get("/check-duplicate")
@@ -241,6 +252,9 @@ def upload(
     raw_text = meta.get("raw_text", "")
     log.info("UPLOAD step 1 done | source=%s | title=%.60s",
              meta.get("metadata_source"), meta.get("title"))
+    if not raw_text.strip():
+        log.warning("UPLOAD no text extracted from %s — summary, claims and references will be empty",
+                    file.filename)
 
     # Step 3: Apply title override
     if title_override:
@@ -1054,12 +1068,7 @@ def reextract_metadata_endpoint(paper_id: str):
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
 
-    raw_text = paper.get("raw_text") or ""
-    if not raw_text.strip():
-        raise HTTPException(
-            status_code=422,
-            detail="No extracted text stored for this paper — upload the PDF first",
-        )
+    raw_text = require_paper_text(driver, paper)
 
     # Layer 1: DOI-based API lookup
     doi = paper.get("doi") or find_doi(raw_text)
@@ -1104,9 +1113,7 @@ def reextract_abstract(paper_id: str):
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
 
-    raw_text = paper.get("raw_text") or ""
-    if not raw_text.strip():
-        raise HTTPException(status_code=422, detail="No extracted text stored for this paper — upload the PDF first")
+    raw_text = require_paper_text(driver, paper)
 
     document_type = paper.get("document_type")
     abstract = extract_abstract_from_text(raw_text) or extract_abstract_with_ai(raw_text[:6000], document_type=document_type)
@@ -1159,9 +1166,7 @@ def ai_extract_metadata(paper_id: str):
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
 
-    raw_text = paper.get("raw_text") or ""
-    if not raw_text.strip():
-        raise HTTPException(status_code=422, detail="No extracted text stored for this paper — upload the PDF first")
+    raw_text = require_paper_text(driver, paper)
 
     snippet = raw_text[:5000]
     prompt = (
@@ -1276,9 +1281,7 @@ def regenerate_summary(paper_id: str):
     paper = get_paper(driver, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
-    raw_text = paper.get("raw_text") or ""
-    if not raw_text.strip():
-        raise HTTPException(status_code=422, detail="No extracted text available for this paper")
+    raw_text = require_paper_text(driver, paper)
     summary = summarize_paper(raw_text, paper.get("title", ""))
     updated = update_paper(driver, paper_id, {"summary": summary})
     return {"summary": updated.get("summary") if updated else summary}
@@ -1569,10 +1572,11 @@ def put_note(paper_id: str, body: NoteBody, x_user_name: Optional[str] = Header(
 @router.get("/{paper_id}/extract-references")
 def extract_refs(paper_id: str):
     """Run reference extraction on the stored raw_text (on-demand, no saving)."""
-    paper = get_paper(get_driver(), paper_id)
+    driver = get_driver()
+    paper = get_paper(driver, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
-    raw_text = paper.get("raw_text") or ""
+    raw_text = paper_text(driver, paper)
     doi = paper.get("doi")
     refs = extract_references(raw_text, doi)
     return {"references": refs}
@@ -1582,12 +1586,11 @@ def extract_refs(paper_id: str):
 def ai_extract_refs(paper_id: str):
     """Extract references using Claude Work → Claude personal → Ollama (forces AI path)."""
     from services.references import extract_references_ai_full
-    paper = get_paper(get_driver(), paper_id)
+    driver = get_driver()
+    paper = get_paper(driver, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
-    raw_text = paper.get("raw_text") or ""
-    if not raw_text.strip():
-        raise HTTPException(status_code=422, detail="No extracted text stored for this paper — upload the PDF first")
+    raw_text = require_paper_text(driver, paper)
     refs = extract_references_ai_full(raw_text)
     return {"references": refs}
 
@@ -1617,6 +1620,26 @@ def import_reference(paper_id: str, body: ReferenceImportBody, x_user_name: Opti
         stub_id=body.stub_id, source_paper_id=paper_id, doi=body.doi, url=body.url,
         title=body.title, user_name=x_user_name, claims_model=body.claims_model,
         skip_embedding=body.skip_embedding, save_references=body.save_references,
+    )
+
+
+@router.post("/{paper_id}/pull-pdf", status_code=status.HTTP_202_ACCEPTED)
+def pull_pdf(paper_id: str, x_user_name: Optional[str] = Header(None)):
+    """Fetch the open-access PDF of a library paper that has none and run the full
+    upload pipeline on it in place (text, Drive, summary, embedding, claims,
+    references, figures). arXiv, bioRxiv/medRxiv, Unpaywall for other DOIs.
+    Returns the job; poll GET /papers/reference-imports/{job_id}."""
+    from services.reference_import import entry_for, start_job
+    paper = get_paper(get_driver(), paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    if paper.get("drive_file_id"):
+        raise HTTPException(status_code=409, detail="Paper already has a PDF")
+    if not entry_for(paper.get("doi"), None):
+        raise HTTPException(status_code=422, detail="Paper has no DOI or arXiv id to find a PDF by")
+    return start_job(
+        stub_id=paper_id, source_paper_id=None, doi=paper.get("doi"), url=None,
+        title=paper.get("title"), user_name=x_user_name, self_pull=True,
     )
 
 

@@ -13,7 +13,8 @@ Drag a PDF onto the Library page or click **+** → **PDF** tab.
 ```
 PDF bytes
   │
-  ├─ Docling: extract raw_text
+  ├─ pypdf: extract raw_text page by page; a page it cannot parse is skipped
+  │     (Nature's Extended Data figures overrun its token budget)
   │
   ├─ Layer 1a: Find DOI or arXiv ID in text
   │     → Semantic Scholar API (title, year, authors, abstract, topics, citation count, venue)
@@ -26,7 +27,7 @@ PDF bytes
   │     (if no DOI found)
   │
   ├─ Layer 3: Regex heuristics
-  │     (first non-empty line = title, year regex)
+  │     (first line that is not a running head = title, year regex)
   │     (if Ollama unavailable)
   │
   └─ Abstract fallback: ABSTRACT_RE regex → Claude Haiku
@@ -34,6 +35,14 @@ PDF bytes
 ```
 
 `metadata_source` on the Paper node records which layer succeeded.
+
+### Missing text
+
+A paper with a stored PDF but an empty `raw_text` (uploads before the per-page fix of
+3 Dec 2026 lost the whole text to one unparseable page) gets its text back the first time
+an endpoint needs it: `services/stored_text.require_paper_text` downloads the PDF, runs
+`extract_text` and saves the result. 422 only when there is no PDF or no text layer.
+Details: `docs/technical/ingestion-workflow.md`, "Text extraction and pages pypdf cannot parse".
 
 ### After Metadata Extraction
 
@@ -45,7 +54,7 @@ A **confirmation modal** shows the extracted metadata. You can review and overri
 2. Paper node created in Neo4j (or existing stub enriched if DOI matches)
 3. Claude Opus generates AI summary from abstract + full text
 4. Claude Haiku extracts `Claim` nodes
-5. Ollama `nomic-embed-text` generates embedding (if enabled in Settings)
+5. Legacy `Paper.embedding` generated through the LiteLLM embeddings API (only when `LITELLM_EMBED_MODEL` is set); the vector store picks the paper up on its next sync, independent of this step
 6. Authors linked as `Person` nodes; affiliation extraction runs if affiliations missing
 7. Topics suggested by Claude Haiku (3–6 title-case), linked via `ABOUT`
 8. References extracted and shown for review (S2 API → chunked LLM → parser; see Reference Import)
@@ -189,6 +198,15 @@ From a paper's detail view → **References** tab → **Extract References**. Th
 **Identifier check** (`vet_reference_ids`, `backend/services/citecheck.py`): the DOIs and arXiv ids of a list from 2 or 3 are resolved before the list is shown, with no model involved. DOIs go to doi.org with `Accept: application/vnd.citationstyles.csl+json` (Crossref, DataCite and mEDRA return the registered title; a 404 is confirmed with the handle API `doi.org/api/handles/`), arXiv ids to the arXiv API in batches of 100, 16 requests in parallel, 60 s budget per list. The registered title is compared with the extracted one (token similarity ≥ 0.6, a shared name before a colon counts for renamed versions). A dead id (a DOI cut at a line break, `10.1063/1`) is dropped. A mismatched id is dropped for LLM lists (an invented or misremembered id); for parser lists it is dropped when the parsed title reads like a title (an id from the neighbouring entry) and kept, with the registered title replacing the parsed one, when the parsed "title" is an author fragment. Network errors keep the id. Each ref gets `id_check` (`ok`, `dropped:<doi|arxiv>:<dead|mismatch>`, `title_from_<doi|arxiv>`, `unchecked`). Semantic Scholar lists are registry data and skip the check. `REFERENCE_ID_CHECK=0` turns it off (the test suite does). `backend/scripts/check_reference_ids.py` applies the same check to existing stubs (dry run by default, `--apply` logs to `scripts/merge_logs/`). `citecheck.py` is the same stdlib-only file as the thesis desk's `050_system/scripts/citecheck.py` (also a CLI for `.bib`, `.html`, `.md`); keep the two in step.
 
 All reference stubs are auto-tagged `from-references`.
+
+**Pulling a reference** (`Pull ↓` on a stub, `POST /papers/{id}/references/import`) and **pulling a paper's
+own PDF** (`↓ Pull PDF` in the paper page's top bar for any paper without `drive_file_id`,
+`POST /papers/{id}/pull-pdf`) are the same background job, `services/reference_import.py`: open-access PDF
+(arXiv, bioRxiv/medRxiv, Unpaywall) → `POST /papers/upload` with `stub_id`, so the node is enriched in place.
+The own-PDF pull sets `self_pull`: no metadata-only fallback (no open PDF is a job error), no
+`from-references` tag, no suggested tags. Jobs are polled app-wide by `ReferenceImportTracker`
+(`GET /papers/reference-imports`, one job at `/papers/reference-imports/{job_id}`); the paper page listens for
+its own job and reloads, or follows a merge to the surviving node.
 
 ---
 

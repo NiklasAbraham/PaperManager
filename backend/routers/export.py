@@ -10,9 +10,11 @@ import zipfile
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
 from neo4j import Driver
+from pydantic import BaseModel, Field
 
 from db.connection import get_driver
 from db.queries.users import is_user_admin
+from db.queries.visibility import paper_visibility_clause
 from db.queries.papers import get_paper
 from db.queries.notes import get_paper_note
 from db.queries.annotations import list_annotations
@@ -29,6 +31,7 @@ router = APIRouter(
     dependencies=[Depends(get_current_user)],
 )
 
+BIBTEX_MAX_IDS = 5000
 SNAPSHOT_FORMAT = "papermanager-graph-snapshot"
 SNAPSHOT_VERSION = 1
 IMPORT_TMP_LABEL = "__PMImport"
@@ -316,6 +319,16 @@ def export_bibtex(driver: Driver = Depends(get_driver)):
             props["_authors"] = record["authors"]
             papers.append(props)
 
+    content = _bibtex_text(papers)
+    return Response(
+        content,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=papers.bib"},
+    )
+
+
+def _bibtex_text(papers: list[dict], journal: bool = False) -> str:
+    """BibTeX entries for paper property dicts (each with ``_authors``); ``journal`` adds the venue."""
     lines: list[str] = []
     for p in papers:
         key = (p.get("id") or "unknown")[:8]
@@ -332,14 +345,38 @@ def export_bibtex(driver: Driver = Depends(get_driver)):
             lines.append(f"  year   = {{{year}}},")
         if doi:
             lines.append(f"  doi    = {{{doi}}},")
+        if journal and p.get("venue"):
+            lines.append(f"  journal = {{{_bib_escape(p['venue'])}}},")
         lines.append("}")
         lines.append("")
+    return "\n".join(lines)
 
-    content = "\n".join(lines)
+
+class BibtexByIds(BaseModel):
+    ids: list[str] = Field(..., min_length=1, max_length=BIBTEX_MAX_IDS)
+
+
+@router.post("/bibtex")
+def export_bibtex_by_ids(body: BibtexByIds, driver: Driver = Depends(get_driver)):
+    """BibTeX of the listed papers that the caller may see (ids of hidden or unknown papers are skipped,
+    so nothing about them is revealed). Used by the topic map's selection panel."""
+    vis, params = paper_visibility_clause("p")
+    with driver.session() as session:
+        rows = session.run(
+            f"""
+            MATCH (p:Paper) WHERE p.id IN $ids AND ({vis})
+            OPTIONAL MATCH (p)-[:AUTHORED_BY]->(person:Person)
+            WITH p, collect(person.name) AS authors
+            RETURN p, authors
+            ORDER BY p.title
+            """,
+            ids=list(dict.fromkeys(body.ids)), **params,
+        )
+        papers = [{**dict(r["p"]), "_authors": r["authors"]} for r in rows]
     return Response(
-        content,
+        _bibtex_text(papers, journal=True),
         media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=papers.bib"},
+        headers={"Content-Disposition": "attachment; filename=selection.bib"},
     )
 
 

@@ -13,7 +13,10 @@ hide:
     **[Antoine Luciano](https://github.com/AntoineLuciano)** for researcher CVs, the
     duplicate-people finder and surname order on the People page
     ([#36](https://github.com/NiklasAbraham/PaperManager/pull/36),
-    [People guide](user-guide/knowledge-features.md#people)).
+    [People guide](user-guide/knowledge-features.md#people)), and to
+    **[Jonathan Notter](https://github.com/JoniNo31)** for the project wiki
+    ([#37](https://github.com/NiklasAbraham/PaperManager/pull/37),
+    [Project wiki guide](user-guide/project-wiki.md)).
 
 ## How it works
 
@@ -151,9 +154,11 @@ or let it search the web too.
 Ask a question or pick a project and a report is written in the background: sections, citations
 that link to your papers, a reference list, export as HTML or Markdown. Every model call it
 makes shows up on the Tokens page with its cost; the chat can also propose improvements to the
-app, which everyone can vote on.
+app, which everyone can vote on. A project can also get a **wiki**: linked pages the model writes from its
+papers and keeps up to date, which `@project:` chats read (contributed by Jonathan Notter).
 
 [Reports :octicons-arrow-right-24:](user-guide/reports.md) ·
+[Project wiki :octicons-arrow-right-24:](user-guide/project-wiki.md) ·
 [Tokens :octicons-arrow-right-24:](user-guide/tokens.md) ·
 [Suggestions :octicons-arrow-right-24:](user-guide/suggestions.md)
 </div>
@@ -175,6 +180,17 @@ topic is published, per conference and over the years.
 </div>
 ![Conference explorer](img/screenshots/conferences.webp)
 </div>
+
+### New preprints, and papers like this abstract
+
+Switch on the optional **paper feed** and a digest of new arXiv, bioRxiv and medRxiv preprints is
+ranked for you by a small model trained on your own library; it runs on your server and nothing
+about you is sent out. **Similar papers** takes an abstract, even one for a paper that does not
+exist yet, and lists the closest papers of your library and the feed with a score.
+
+[Paper feed :octicons-arrow-right-24:](user-guide/paper-feed.md) ·
+[Similar papers :octicons-arrow-right-24:](user-guide/similar-search.md) ·
+[Switching the embedding model :octicons-arrow-right-24:](user-guide/switching-the-embedding-model.md)
 
 ---
 
@@ -215,7 +231,7 @@ More on the [project page](https://niklas-abraham.de/projects/papermanager/#tear
 
     ---
 
-    The MCP server gives Claude Desktop and Claude Code 42 tools to search, read and edit
+    The MCP server gives Claude Desktop and Claude Code 44 tools to search, read and edit
     your library.
 
     [:octicons-arrow-right-24: MCP server](user-guide/mcp-server.md)

@@ -246,8 +246,17 @@ export interface ReferenceImportJob {
   tags_applied: string[];
   merged: boolean;
   error: string | null;
+  self_pull?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+/** Fetch the open-access PDF of a library paper that has none and ingest it in place
+ *  (a background job, tracked like a reference pull by ReferenceImportTracker). */
+export async function pullPaperPdf(paperId: string): Promise<ReferenceImportJob> {
+  const job = await apiFetch<ReferenceImportJob>(`/papers/${paperId}/pull-pdf`, { method: "POST" });
+  window.dispatchEvent(new CustomEvent("refimport:started", { detail: job }));
+  return job;
 }
 
 /** Pull a reference into the library in the background (normal upload pipeline + auto tags). */

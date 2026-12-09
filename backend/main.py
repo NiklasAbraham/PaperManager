@@ -60,6 +60,9 @@ from routers.reports import router as reports_router
 from routers.wiki import router as wiki_router
 from routers.suggestions import router as suggestions_router
 from routers.system_health import router as system_health_router
+from routers.feed import router as feed_router
+from routers.similar import router as similar_router
+from routers.map_explorer import router as map_explorer_router
 
 
 @asynccontextmanager
@@ -100,6 +103,20 @@ async def lifespan(app: FastAPI):
         start_background()
     except Exception as exc:  # noqa: BLE001 — semantic search must never block startup
         log.warning("Library embedding thread not started: %s", exc)
+    # Fetch and rank new preprints in the background (PAPER_FEED, off by default).
+    try:
+        from services.feed import config as feed_config
+        if feed_config.enabled():
+            from services.feed.pipeline import start_background as start_feed
+            start_feed()
+    except Exception as exc:  # noqa: BLE001 — the feed must never block startup
+        log.warning("Paper feed thread not started: %s", exc)
+    # Look up and refresh citation counts in the background (CITATION_COUNTS, on by default).
+    try:
+        from services.citation_counts import start_background as start_citations
+        start_citations()
+    except Exception as exc:  # noqa: BLE001 — citation counts must never block startup
+        log.warning("Citation count refresher not started: %s", exc)
     yield
     log.info("PaperManager backend shutting down")
 
@@ -261,6 +278,9 @@ app.include_router(reports_router)
 app.include_router(wiki_router)
 app.include_router(suggestions_router)
 app.include_router(system_health_router)
+app.include_router(feed_router)
+app.include_router(similar_router)
+app.include_router(map_explorer_router)
 
 
 @app.get("/litellm/models", response_model=list[str])
