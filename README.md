@@ -18,6 +18,8 @@ Thank you to everyone who has added to PaperManager:
 - **[Antoine Luciano](https://github.com/AntoineLuciano)**: researcher CVs, the duplicate-people
   finder and surname order on the People page
   ([#36](https://github.com/NiklasAbraham/PaperManager/pull/36)).
+- **[Jonathan Notter](https://github.com/JoniNo31)**: the project wiki, an LLM-written, linked markdown wiki
+  per project ([#37](https://github.com/NiklasAbraham/PaperManager/pull/37)).
 
 Pull requests are welcome; merged work is credited here, in the
 [documentation](https://niklasabraham.github.io/PaperManager/) and on the
@@ -36,6 +38,7 @@ Pull requests are welcome; merged work is credited here, in the
 | **Quick tour** | An overview, what to skip, and 6–12 stops anchored to passages in the PDF. |
 | **Project concept map** | Key concepts and their relations across every paper in a project, as an interactive graph filtered by author, year and kind. |
 | **Knowledge chat** | Ask across the whole library in a desk-style layout: every tool call is shown as a row, a Sources row under each answer links the papers it used, citations open the paper beside the chat. Figure strips with a lightbox, KaTeX maths with copy-as-TeX, interactive concept cards (formula, plot, animation, short note) and 3D structure cards (PDB, AlphaFold DB, ligands by CCD or PubChem, alignments; [3Dmol.js](https://3dmol.csb.pitt.edu)). Stop and retry, live streaming. Scope with `@project:`, `@topic:`, `@tag:`, `@paper:`, `@person:`, `@user:`; graph-aware, with optional web search. Claude, Claude Code or any OpenAI-compatible model. |
+| **Project wiki** | Every project can get its own LLM-written wiki, after Karpathy's "LLM wiki": an overview, a page per key concept, an index and a log, linked with `[[wikilinks]]` and citing your papers. New papers are worked in automatically, chat answers and reports can be saved into it, your hand edits are kept, `@project:` chats read it, and it downloads as an Obsidian vault. Contributed by [Jonathan Notter](https://github.com/JoniNo31) ([guide](docs/user-guide/project-wiki.md)). |
 | **Reports** | Ask a question or pick a project and a long read is written from your library in the background: sections, citations that link to your papers, a reference list, export as HTML or Markdown. |
 | **Tokens** | A ledger of every LLM call (feature, model, user, tokens, list-price cost) with charts, breakdowns and the most expensive calls and papers. |
 | **Suggestions** | The chat proposes improvements to the app as a chip; everyone can submit ideas, vote, and admins set the status. |
@@ -154,6 +157,7 @@ The full docs are at **[niklasabraham.github.io/PaperManager](https://niklasabra
 | [Knowledge chat](docs/user-guide/chat.md) | [API reference](docs/technical/api-reference.md) |
 | [Graph and Cypher panel](docs/user-guide/graph.md) | [Decisions log](docs/decisions.md) |
 | [Reports](docs/user-guide/reports.md) | |
+| [Project wiki](docs/user-guide/project-wiki.md) | |
 | [Tokens](docs/user-guide/tokens.md), [Suggestions](docs/user-guide/suggestions.md), [Health](docs/user-guide/health.md) | |
 | [People, projects and export](docs/user-guide/knowledge-features.md) | |
 | [MCP server](docs/user-guide/mcp-server.md) | |
@@ -184,5 +188,6 @@ The interactive concepts feature is adapted from [Get It.](https://github.com/be
 (Apache-2.0); see [NOTICE](NOTICE).
 
 Built by [Niklas Abraham](https://niklas-abraham.de), with contributions from
-[Antoine Luciano](https://github.com/AntoineLuciano) (see [Contributors](#contributors)).
+[Antoine Luciano](https://github.com/AntoineLuciano) and
+[Jonathan Notter](https://github.com/JoniNo31) (see [Contributors](#contributors)).
 Issues and pull requests are welcome.

@@ -30,6 +30,7 @@ It is built for a single primary user with optional teammate/multi-user support.
 | Similar papers | Write or paste an abstract (also one for a paper that does not exist yet) and get the nearest papers of the library and the feed with cosine scores; page `/similar`, `POST /search/similar`, MCP tools `find_similar_papers` and `papers_like` (`.specs/020_similar_search.md`) |
 | Abstract backfill | Admin tool and CLI that fill missing abstracts of papers that have a DOI from OpenAlex, Semantic Scholar, arXiv and Crossref, with a title check, dry run by default and an undo (`.specs/021_abstract_backfill.md`) |
 | Citation counts | Times cited for every paper from OpenAlex and Semantic Scholar (by DOI, or strict title match), refreshed monthly by a background thread; card, sidebar (with citations per year), sort, MCP (`.specs/022_citation_counts.md`) |
+| Project wiki | LLM-written, linked markdown pages per project (overview, concepts, index, log), kept up to date from new papers and saved chat answers; read by `@project:` chats; Obsidian export (`.specs/024_project_wiki.md`) |
 | MCP server | Claude Desktop integration — search, chat, annotate, find similar papers from Claude (44 tools) |
 | Export | BibTeX, JSON |
 | Auth | JWT-based login, admin-managed users, rate limiting |

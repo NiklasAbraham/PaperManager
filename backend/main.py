@@ -57,6 +57,7 @@ from routers.ideogram import router as ideogram_router
 from routers.conferences import router as conferences_router
 from routers.tokens import router as tokens_router
 from routers.reports import router as reports_router
+from routers.wiki import router as wiki_router
 from routers.suggestions import router as suggestions_router
 from routers.system_health import router as system_health_router
 from routers.feed import router as feed_router
@@ -79,6 +80,8 @@ async def lifespan(app: FastAPI):
     run_schema_setup(get_driver())
     from services.reports.jobs import recover_interrupted
     recover_interrupted(get_driver())
+    from services.wiki.jobs import recover_interrupted as recover_wikis
+    recover_wikis(get_driver())
     log.info("Schema ready")
     seed_default_tags(get_driver())
     log.info("Default tags ready")
@@ -86,6 +89,8 @@ async def lifespan(app: FastAPI):
     log.info("People tags ready")
     from routers.concept_map import start_auto_mapping
     start_auto_mapping()
+    from services.wiki.jobs import start_sweeper as start_wiki_sweeper
+    start_wiki_sweeper()
     # Download and index the default conferences in the background (CONFERENCES_AUTO).
     try:
         from services.conferences.store import start_auto_build
@@ -270,6 +275,7 @@ app.include_router(ideogram_router)
 app.include_router(conferences_router)
 app.include_router(tokens_router)
 app.include_router(reports_router)
+app.include_router(wiki_router)
 app.include_router(suggestions_router)
 app.include_router(system_health_router)
 app.include_router(feed_router)

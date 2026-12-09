@@ -1,0 +1,31 @@
+You maintain the wiki of the research project “{{PROJECT}}”. Write the page “{{TITLE}}” ({{KIND}}).
+
+What the page should cover: {{SUMMARY}}
+
+{{GUIDE}}
+
+The page as it stands (empty for a new page):
+<current>
+{{CURRENT}}
+</current>
+{{HUMAN}}
+Papers the current page already cites:
+{{CITED}}
+
+New material to work in:
+
+{{SOURCES}}
+
+Other pages of the wiki you may link to with [[slug]] or [[slug|text]]:
+{{LINKS}}
+
+Rules:
+- Return the complete updated page in markdown, without a title line: start with the text.
+- Keep what the current page says unless the new material corrects it; then say what changed and
+  cite both sides. Integrate new material where it belongs instead of appending a list at the end.
+- Cite every claim from a paper right after it with its label in square brackets, such as [P3] or
+  [P1, P4]. Use only the labels given above. Never write paper ids, URLs or a reference list.
+- Link related pages of the wiki with [[slug]] where a reader would want to follow them.
+- Use ## and ### headings, short paragraphs, lists and tables where they help, and $…$ for maths.
+- Write in English, precise and neutral. Point out disagreements between papers and open questions.
+- Length: about {{WORDS}} words.

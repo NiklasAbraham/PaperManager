@@ -757,6 +757,18 @@ def _stream_round(client, *, model, system, messages, tools, max_tokens=16000, t
     yield ("message", final)
 
 
+def _wiki_section(wiki_block: str) -> str:
+    """The project wiki as a system-prompt section ('' without one)."""
+    if not wiki_block.strip():
+        return ""
+    return (
+        "\n\n## Project wiki (compiled knowledge)\n"
+        "The wiki below was compiled from the project's papers and is kept up to date. Start from it: "
+        "it already connects the papers. Check details against the papers when it matters, and cite "
+        "papers with the /paper/<id> links the wiki uses.\n\n" + wiki_block
+    )
+
+
 def knowledge_chat_stream(
     question: str,
     history: list[dict[str, Any]],
@@ -764,8 +776,12 @@ def knowledge_chat_stream(
     model: str = "claude",
     use_web: bool = True,
     driver: Any = None,
+    wiki_block: str = "",
 ):
     """Agentic generator for knowledge-chat with live Cypher tool access.
+
+    ``wiki_block``: pages of the wiki of the mentioned project(s), added to the system prompt as
+    compiled knowledge (.specs/024_project_wiki.md).
 
     Yields event dicts consumed directly by the SSE router:
       {"type": "status",  "text": str}
@@ -799,6 +815,7 @@ def knowledge_chat_stream(
         from services.claude_code_chat import knowledge_chat_claude_code
         papers_block = "\n\n".join(_paper_block(p) for p in papers)
         system = _load_prompt("knowledge_chat_system.txt").replace("{papers_block}", papers_block)
+        system += _wiki_section(wiki_block)
         yield from knowledge_chat_claude_code(system, history, question, driver, use_web)
         return
 
@@ -829,6 +846,7 @@ def knowledge_chat_stream(
     # ── Build system prompt ───────────────────────────────────────────────────
     papers_block = "\n\n".join(_paper_block(p) for p in papers)
     system = _load_prompt("knowledge_chat_system.txt").replace("{papers_block}", papers_block)
+    system += _wiki_section(wiki_block)
     if web_context:
         system += f"\n\n## Recent Web Context\n{web_context}"
 

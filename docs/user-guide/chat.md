@@ -16,7 +16,7 @@ semantic search and adds the most recent ones. To choose the context yourself:
 
 | In the composer | What is loaded |
 |----------------|----------------|
-| `@project:my-phd-papers` | Papers in that project |
+| `@project:my-phd-papers` | Papers in that project, and its [wiki](project-wiki.md) if it has one |
 | `@topic:Protein Folding` | Papers about that topic |
 | `@tag:deep-learning` | Papers with that tag |
 | `@paper:Attention is All You Need` | Papers whose title matches |

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { cancelReport, deleteReport, downloadReport, getReport } from "../api/insights";
 import type { ReportDetail } from "../api/insights";
 import ReportMarkdown from "../components/insights/ReportMarkdown";
+import SaveToWiki from "../components/wiki/SaveToWiki";
 import { Badge, Card, ErrorNote, ProgressBar, Spinner, btnDanger, btnSecondary, errorMessage } from "../components/insights/ui";
 import { formatDate, formatDateTime, formatInt } from "../components/insights/format";
 import { StatusBadge, isActiveStatus } from "../components/insights/ReportStatus";
@@ -128,6 +129,8 @@ export default function ReportView() {
               <button type="button" className={btnSecondary} disabled={busy !== null} onClick={() => run("export the report", () => downloadReport(id, "html"))}>
                 Export HTML
               </button>
+              <SaveToWiki title={heading} markdown={report.markdown ?? ""} origin="report" originId={report.id}
+                defaultProjectId={report.project_id} buttonClassName={btnSecondary} />
             </>
           ) : null}
           <button type="button" className={btnDanger} onClick={onDelete} disabled={busy !== null}>

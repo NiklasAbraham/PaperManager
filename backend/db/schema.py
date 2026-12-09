@@ -25,6 +25,8 @@ _CONSTRAINTS = [
     "CREATE CONSTRAINT map_concept_key IF NOT EXISTS FOR (c:MapConcept) REQUIRE c.key IS UNIQUE",
     "CREATE CONSTRAINT report_id IF NOT EXISTS FOR (r:Report) REQUIRE r.id IS UNIQUE",
     "CREATE CONSTRAINT suggestion_id IF NOT EXISTS FOR (n:Suggestion) REQUIRE n.id IS UNIQUE",
+    "CREATE CONSTRAINT wiki_page_id IF NOT EXISTS FOR (n:WikiPage) REQUIRE n.id IS UNIQUE",
+    "CREATE CONSTRAINT wiki_page_slug IF NOT EXISTS FOR (n:WikiPage) REQUIRE (n.project_id, n.slug) IS UNIQUE",
 ]
 
 # Full-text indexes of the library search (.specs/012_search.md), analysed with

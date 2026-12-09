@@ -69,6 +69,7 @@ Create named collections of papers:
 - Filter the library by project
 - Link projects as related (`RELATED_TO`)
 - Select a project during upload, URL ingest, or bulk import to add papers automatically
+- Build an LLM-written [wiki](project-wiki.md) for the project with the **Wiki** button
 
 ---
 
