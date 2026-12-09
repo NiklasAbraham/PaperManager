@@ -22,6 +22,7 @@ searched in the ``library`` namespace and, when the optional feed is on, in the 
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sqlite3
@@ -181,6 +182,9 @@ class _LiveFeed:
     def labels(self, user: str) -> dict[str, int]:
         return {cid: v for cid, (v, _) in self.store.labels(user).items()}
 
+    def config(self, user: str):
+        return self.store.get_config(user)
+
 
 class _FollowFeed:
     """The feed as a read-only process (the MCP server) sees it: the ``feed`` namespace in follow
@@ -211,6 +215,11 @@ class _FollowFeed:
     def labels(self, user: str) -> dict[str, int]:
         return {r["candidate_id"]: r["value"] for r in
                 self._rows("SELECT candidate_id, value FROM label WHERE user = ?", (user,))}
+
+    def config(self, user: str):
+        from services.feed import config
+        rows = self._rows("SELECT json FROM config WHERE user = ?", (user,))
+        return config.FeedConfig.from_dict(json.loads(rows[0]["json"])) if rows else None
 
 
 def _feed_store(feed):

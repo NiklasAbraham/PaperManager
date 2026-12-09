@@ -109,7 +109,8 @@ backend/
 │   ├── person_tools.py
 │   ├── project_tools.py
 │   ├── ai_tools.py
-│   └── similarity_tools.py  # find_similar_papers, papers_like
+│   ├── similarity_tools.py  # find_similar_papers, papers_like
+│   └── feed_tools.py        # feed_for_project, feed_projects
 │
 ├── tests/
 │   └── ...
@@ -184,7 +185,7 @@ Runs on startup. Creates:
 | `similar_search.py` | Find papers like a text or a paper: embeds as a document, searches the `library` and `feed` namespaces, applies the user's visibility, merges by score (`.specs/020_similar_search.md`) |
 | `abstract_backfill.py` | Fills missing abstracts of papers that have a DOI from OpenAlex, Semantic Scholar, arXiv and Crossref with a title check; `abstract_source` and `abstract_fetched_at` on the paper; used by `scripts/backfill_abstracts.py` and `POST /backfill/abstracts` (`.specs/021_abstract_backfill.md`) |
 | `citation_counts.py` | Citation counts by DOI (OpenAlex batches, Semantic Scholar for arXiv and misses, the larger count for preprints) and by strict title match for papers without a DOI; `citation_count`, `citation_count_source`, `citation_count_updated_at`, `citation_count_checked_at` on the paper; background thread started in the lifespan and nudged by `create_paper`; `scripts/backfill_citations.py` and `/backfill/citations` ([citation counts](../user-guide/citation-counts.md)) |
-| `feed/` | Optional paper feed, inert unless `PAPER_FEED=true`: `sources.py` arXiv and bioRxiv / medRxiv fetchers, `store.py` the SQLite sidecar (`PAPER_FEED_DIR/feed.sqlite`), `library.py` the user's signals, `model.py` numpy logistic regression, `ranking.py` the digest, `pipeline.py` the refresh thread (`.specs/018_paper_feed.md`) |
+| `feed/` | Optional paper feed, inert unless `PAPER_FEED=true`: `sources.py` arXiv and bioRxiv / medRxiv fetchers, `store.py` the SQLite sidecar (`PAPER_FEED_DIR/feed.sqlite`), `library.py` the user's signals, `model.py` numpy logistic regression, `ranking.py` the digest, `pipeline.py` the refresh thread (`.specs/018_paper_feed.md`), `projects.py` / `project_feed.py` closeness of new papers to each project and to the library, also for the MCP tools `feed_for_project` and `feed_projects` (`.specs/023_feed_by_project.md`) |
 | `person_enrichment.py` | Enrich Person nodes with affiliations and Semantic Scholar author data |
 | `web_search.py` | Web search helper used by research gaps and synthesis endpoints |
 | `usage/` | Token ledger: wraps the Anthropic and OpenAI SDK methods, attributes feature / user / paper, prices calls, stores them in SQLite (`usage.sqlite`) |

@@ -9,7 +9,7 @@ import {
   rateFeedItem,
   refreshFeed,
 } from "../api/feed";
-import type { FeedConfig, FeedDigest, FeedItem, FeedStatus as Status } from "../api/feed";
+import type { FeedConfig, FeedDigest, FeedItem, FeedProjectInfo, FeedSort, FeedStatus as Status } from "../api/feed";
 import { listProjects } from "../api/client";
 import FeedRow from "../components/feed/FeedRow";
 import FeedSetup from "../components/feed/FeedSetup";
@@ -18,6 +18,13 @@ import { EmptyState, ErrorNote, PageHeader, Spinner, btnSecondary, errorMessage,
 
 const PAGE = 30;
 const DAY_CHOICES = [1, 2, 3, 5, 7, 14];
+const PROJECT_PREFIX = "project:";
+
+/** The "Rank by" value as the API takes it: the classifier (default), the whole library, or one project. */
+function rankParams(rankBy: string): { sort?: FeedSort; project?: string } {
+  if (rankBy.startsWith(PROJECT_PREFIX)) return { project: rankBy.slice(PROJECT_PREFIX.length) };
+  return rankBy === "library" ? { sort: "library" } : {};
+}
 
 /** The window choices, plus the current value when it is not one of them (the API takes 1 to 14). */
 function dayOptions(current: number): number[] {
@@ -32,6 +39,8 @@ export default function Feed() {
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [days, setDays] = useState<number | null>(null);
   const [includeRated, setIncludeRated] = useState(false);
+  const [rankBy, setRankBy] = useState("score");
+  const [rankOptions, setRankOptions] = useState<FeedProjectInfo[]>([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -52,17 +61,18 @@ export default function Feed() {
 
   const loadDigest = useCallback(() => {
     const id = ++seq.current;
-    return listFeed({ days: days ?? undefined, include_rated: includeRated, limit: PAGE })
+    return listFeed({ days: days ?? undefined, include_rated: includeRated, limit: PAGE, ...rankParams(rankBy) })
       .then((d) => {
         if (id !== seq.current) return;
         setError(null);
         setDigest(d);
         setItems(d.items);
+        if (d.projects) setRankOptions(d.projects);
       })
       .catch((e) => {
         if (id === seq.current) setError(errorMessage(e, "Could not load the feed"));
       });
-  }, [days, includeRated]);
+  }, [days, includeRated, rankBy]);
 
   // Status first: a switched-off feed answers 404 everywhere else.
   useEffect(() => {
@@ -171,7 +181,7 @@ export default function Feed() {
   const more = async () => {
     setLoadingMore(true);
     try {
-      const d = await listFeed({ days: days ?? undefined, include_rated: includeRated, limit: PAGE, skip: items.length });
+      const d = await listFeed({ days: days ?? undefined, include_rated: includeRated, limit: PAGE, skip: items.length, ...rankParams(rankBy) });
       setItems((prev) => [...prev, ...d.items.filter((n) => !prev.some((p) => p.id === n.id))]);
     } catch (e) {
       setActionError(errorMessage(e, "Could not load more"));
@@ -246,6 +256,16 @@ export default function Feed() {
               >
                 {dayOptions(days ?? digest.days).map((d) => (
                   <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-ink-2">
+              Rank by
+              <select value={rankBy} onChange={(e) => setRankBy(e.target.value)} className={inputCls}>
+                <option value="score">What I keep</option>
+                <option value="library">Closest to my library</option>
+                {rankOptions.map((p) => (
+                  <option key={p.id} value={`${PROJECT_PREFIX}${p.id}`}>Project: {p.name}</option>
                 ))}
               </select>
             </label>

@@ -19,6 +19,34 @@ function authorsLine(authors: string[]): string {
   return `${authors.slice(0, 4).join(", ")} et al.`;
 }
 
+/** Where the paper sits against the whole library and the projects that fit it best: percentile among this window's papers. */
+function Closeness({ item }: { item: FeedItem }) {
+  const lib = item.library_closeness;
+  const projects = item.projects ?? [];
+  if (!lib && projects.length === 0) return null;
+  const chip = "inline-flex items-baseline gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-ink-2";
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Closeness">
+      <span className="text-xs text-ink-3">Closer than</span>
+      {lib ? (
+        <span className={chip} title={`Cosine ${lib.closeness.toFixed(3)} to its three nearest papers in your library`}>
+          Library <b className="tabular-nums text-ink">{lib.percentile}%</b>
+        </span>
+      ) : null}
+      {projects.map((p) => (
+        <span
+          key={p.id}
+          className={chip}
+          title={`Cosine ${p.closeness.toFixed(3)} to its three nearest papers in ${p.name}. Nearest: ${p.nearest.title}`}
+        >
+          {p.name} <b className="tabular-nums text-ink">{p.percentile}%</b>
+        </span>
+      ))}
+      <span className="text-xs text-ink-3">of this window</span>
+    </div>
+  );
+}
+
 export default function FeedRow({
   item,
   projects,
@@ -96,6 +124,8 @@ export default function FeedRow({
           <span className="text-xs tabular-nums text-ink-3">{pct}%</span>
         </div>
       ) : null}
+
+      <Closeness item={item} />
 
       {item.neighbours.length > 0 ? (
         <p className="mt-2 text-xs text-ink-3">

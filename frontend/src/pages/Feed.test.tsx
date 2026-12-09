@@ -126,6 +126,38 @@ describe("Feed", () => {
     expect(within(rows[0]).getByText(/synthetic documents/)).toBeInTheDocument();
   });
 
+  it("shows each paper's closeness to the library and to its best-fitting projects", async () => {
+    vi.mocked(feed.listFeed).mockResolvedValue(digest([
+      item({
+        library_closeness: { closeness: 0.712, percentile: 93 },
+        projects: [
+          { id: "pr1", name: "Attention study", closeness: 0.78, percentile: 97, nearest: { paper_id: "p9", title: "Attention is a paper" } },
+          { id: "pr2", name: "Genomics", closeness: 0.51, percentile: 40, nearest: { paper_id: "p8", title: "A genome paper" } },
+        ],
+      }),
+    ], { projects: [{ id: "pr1", name: "Attention study", n_papers: 5, embedded: 5 }] }));
+    renderPage();
+    const row = within(await screen.findByRole("list", { name: "Papers" })).getAllByRole("listitem")[0];
+    const chips = within(row).getByLabelText("Closeness");
+    expect(chips).toHaveTextContent("Library 93%");
+    expect(chips).toHaveTextContent("Attention study 97%");
+    expect(chips).toHaveTextContent("Genomics 40%");
+    expect(within(chips).getByTitle(/0\.780.*Nearest: Attention is a paper/)).toBeInTheDocument();
+  });
+
+  it("ranks by a project when one is chosen, and by the whole library", async () => {
+    const user = userEvent.setup();
+    vi.mocked(feed.listFeed).mockResolvedValue(digest([item()], { projects: [{ id: "pr1", name: "Attention study", n_papers: 5, embedded: 5 }] }));
+    renderPage();
+    const select = await screen.findByLabelText("Rank by");
+    await waitFor(() => expect(within(select).getByRole("option", { name: "Project: Attention study" })).toBeInTheDocument());
+    await user.selectOptions(select, "project:pr1");
+    await waitFor(() => expect(feed.listFeed).toHaveBeenLastCalledWith(expect.objectContaining({ project: "pr1" })));
+    await user.selectOptions(select, "library");
+    await waitFor(() => expect(feed.listFeed).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "library" })));
+    expect(vi.mocked(feed.listFeed).mock.lastCall?.[0]).not.toHaveProperty("project");
+  });
+
   it("shows the status strip: last refresh, stored papers, ranking mode and the held-out AUC with its caveat", async () => {
     vi.mocked(feed.getFeedStatus).mockResolvedValue(status({ error: "arxiv cs.LG: HTTP 503" }));
     vi.mocked(feed.listFeed).mockResolvedValue(digest([item()], { quality: { auc: 0.874, positives: 42, held_out: 8 } }));

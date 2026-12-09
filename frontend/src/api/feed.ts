@@ -40,6 +40,25 @@ export interface FeedNeighbour {
   similarity: number;
 }
 
+/** How close a paper is to a group of library papers: the cosine mean of its three nearest ones, and its place (0 to 100) among the window's papers. */
+export interface FeedCloseness {
+  closeness: number;
+  percentile: number;
+}
+
+export interface FeedProjectScore extends FeedCloseness {
+  id: string;
+  name: string;
+  nearest: { paper_id: string; title: string };
+}
+
+export interface FeedProjectInfo {
+  id: string;
+  name: string;
+  n_papers: number;
+  embedded: number;
+}
+
 export interface FeedItem {
   id: string;
   source: FeedSource;
@@ -55,6 +74,10 @@ export interface FeedItem {
   in_library: boolean;
   library_paper_id: string | null;
   my_label: FeedLabel;
+  /** Closeness to the whole library; absent on an older server. */
+  library_closeness?: FeedCloseness | null;
+  /** The best-fitting projects (three), the one ranked by first. */
+  projects?: FeedProjectScore[];
 }
 
 export interface FeedDigest {
@@ -67,6 +90,10 @@ export interface FeedDigest {
   quality: FeedQuality | null;
   configured: boolean;
   items: FeedItem[];
+  /** Projects with enough papers to be scored; the choices of "Rank by". */
+  projects?: FeedProjectInfo[];
+  /** The project the list is ranked by, if any. */
+  project?: string | null;
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -84,7 +111,9 @@ export function putFeedConfig(config: FeedConfig): Promise<FeedConfig> {
   return apiFetch("/feed/config", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(config) });
 }
 
-export function listFeed(params: { days?: number; skip?: number; limit?: number; include_rated?: boolean; source?: FeedSource } = {}): Promise<FeedDigest> {
+export type FeedSort = "score" | "library";
+
+export function listFeed(params: { days?: number; skip?: number; limit?: number; include_rated?: boolean; source?: FeedSource; project?: string; sort?: FeedSort } = {}): Promise<FeedDigest> {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null) sp.set(k, String(v));

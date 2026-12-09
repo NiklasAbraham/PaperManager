@@ -67,6 +67,20 @@ already have are marked **In your library** and sorted to the bottom. The strip 
 feed last fetched, how many papers it holds and how it is ranking right now. **Refresh now** fetches
 immediately (admins, or anybody on an instance with one user).
 
+## Closeness to your projects
+
+Under every paper's relevance bar the feed shows **Closer than**: where the paper sits against your whole
+library and against the projects it fits best, as chips such as *Library 93%* and *Alpha 97%*. The number is a
+**percentile among the papers of the current window**: 97% means the paper is closer to that project than 97% of
+the other new papers in the list, so 50% is an average new paper and 99% is among the best of the window.
+Hover a chip for the raw number (the mean cosine to the project's three nearest papers) and the project paper it
+is nearest to. A paper you already own is never compared with itself.
+
+This is a second reading next to the relevance bar. The bar says how much the paper looks like what you keep in
+total; the chips say which of your projects it belongs to. Use **Rank by** above the list to sort by it: *What I
+keep* (the default, the model above), *Closest to my library*, or *Project: …* for any project with at least three
+papers that have an abstract or summary. Trending papers carry the same chips.
+
 ## How the ranking works
 
 The method follows Scholar Inbox: Flicke et al., *Scholar Inbox: Personalized Paper Recommendations for
@@ -128,11 +142,25 @@ paper up the same way pasting its link on the Library page does.)
 - [Switching the embedding model](switching-the-embedding-model.md): what runs behind the ranking and how to change it.
 - [Fill missing abstracts](abstract-backfill.md): papers without an abstract teach the feed less.
 
+## Asking Claude which new papers fit a project
+
+If you have connected [Claude to your library](mcp-server.md), two read-only tools give the same project closeness:
+
+- `feed_for_project(project, days=7, k=10, include_rated=False, include_owned=False)`: the closest new feed papers
+  to one project (id or name), best first, each with `percentile`, `closeness`, `library_closeness` and the
+  nearest paper of the project.
+- `feed_projects(days=7, per_project=3)`: every project with its closest new papers, and the closest to the whole
+  library: which project does a new paper belong to.
+
+Example prompt: *"Use feed_for_project for my thesis project and tell me which of this week's new papers I should
+read, and why each one is close."* No language-model call is made on the server and nothing is written. The tools
+use the categories and sources you chose on the feed page; with none chosen they say so.
+
 ## Trending on alphaXiv
 
 **Explore → Trending** shows what is trending on [alphaXiv](https://www.alphaxiv.org). Choose a window
 (3 days to all time) and press **Pull trending from alphaXiv**: the list is fetched, ranked against your
 library like the feed, and shown in alphaXiv's own order with its votes. Each paper lists the closest papers
-you already have; Add, rating and dismiss work as in the feed. The last pulled list stays until the next pull.
+you already have, and the closeness chips; Add, rating and dismiss work as in the feed. The last pulled list stays until the next pull.
 A paper you already have opens on its page in your library when you click its title (here and in the feed);
 the **arXiv ↗** badge next to it still opens the preprint.

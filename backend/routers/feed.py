@@ -119,13 +119,19 @@ def feed(
     limit: int = Query(30, ge=1, le=100),
     include_rated: bool = False,
     source: Source | None = None,
+    project: str | None = Query(None, max_length=200, description="Project id or name: rank by closeness to it"),
+    sort: Literal["score", "library"] = "score",
     user: str = Depends(get_current_user),
 ) -> dict:
-    """The ranked digest for the current user."""
+    """The ranked digest for the current user. Each item carries its closeness to the whole library and to
+    the user's best-fitting projects; ``project`` ranks by one project, ``sort=library`` by the whole library."""
     store = get_store()
     cfg = store.get_config(user) or config.FeedConfig()
-    out = ranking.digest(get_driver(), store, user, days=days, skip=skip, limit=limit,
-                         include_rated=include_rated, source=source)
+    try:
+        out = ranking.digest(get_driver(), store, user, days=days, skip=skip, limit=limit,
+                             include_rated=include_rated, source=source, project=project, sort=sort)
+    except ranking.UnknownProject as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     out["configured"] = bool(cfg.arxiv_categories) or any(s != "arxiv" for s in cfg.sources)
     return out
 

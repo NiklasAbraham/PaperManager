@@ -42,6 +42,7 @@ Pull requests are welcome; merged work is credited here, in the
 | **Health** | Admin page with the state of the backend, Neo4j, AI providers, storage, disk, ingest jobs and background sweepers, plus recent errors. |
 | **Conference explorer** | Browse NeurIPS, ICML, ICLR, CVPR, ICCV, ECCV, ACL, EMNLP, AAAI, CoRL and more by institution (rank, research-area mix, collaborators, papers) or by topic (who publishes most on it, closest papers), or search all loaded conferences at once for a paper, an author or where a topic is published. Data from the official conference sites and [Paper Copilot](https://github.com/papercopilot/paperlists), embedded on your own server. |
 | **Paper feed** | Optional (`PAPER_FEED=true`, off by default). A digest of new arXiv, bioRxiv and medRxiv preprints from the categories you choose, ranked for you by a small model trained on your library (what you added, rated, bookmarked and read) and your thumbs; everything stays on your instance. |
+| **Feed by project** | Every new paper in the feed (and in Trending) shows how close it is to your whole library and to the projects it fits best, and the feed can be ranked by one project. Also as the MCP tools `feed_for_project` and `feed_projects`, so Claude can tell you which new papers belong to a project. |
 | **Similar papers** | Write or paste an abstract, even of a paper that does not exist yet, and get the closest papers of your library (and of the feed) with a similarity score. Runs on your own server, no language-model call; also as the MCP tools `find_similar_papers` and `papers_like`. |
 | **Vector store and embedding model** | One store for every embedding index (library search, feed, similar papers), recording the model that built each so vectors of two models are never mixed. The default model is small and runs on the CPU (`BAAI/bge-small-en-v1.5`); another one is set with `EMBED_MODEL`, and a switch can be embedded on any GPU machine and adopted on start, with a rollback ([guide](docs/user-guide/switching-the-embedding-model.md)). |
 | **Abstract backfill** | Admin tool that fills the missing abstracts of papers with a DOI from OpenAlex, Semantic Scholar, arXiv and Crossref: title check, dry run first, undo. |
@@ -173,7 +174,7 @@ Developer context for working on the code (also used by coding agents) lives in 
 [search](.specs/012_search.md), [tokens](.specs/013_tokens.md), [reports](.specs/014_reports.md),
 [suggestions](.specs/015_suggestions.md), [health](.specs/016_health.md),
 [paper feed](.specs/018_paper_feed.md), [vector store](.specs/019_vector_store.md),
-[similar papers](.specs/020_similar_search.md), [abstract backfill](.specs/021_abstract_backfill.md), [citation counts](.specs/022_citation_counts.md).
+[similar papers](.specs/020_similar_search.md), [feed by project](.specs/023_feed_by_project.md), [abstract backfill](.specs/021_abstract_backfill.md), [citation counts](.specs/022_citation_counts.md).
 
 ---
 

@@ -69,6 +69,9 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 | `update_paper_metadata` | Correct title, year, venue, DOI, abstract or the author list |
 | `regenerate_summary` | Re-run the AI summary from the stored full text |
 | `delete_paper` | Delete a paper with its note, highlights and PDF (needs `confirm=true`) |
+| `find_similar_papers` / `papers_like` | Nearest papers to a text or a library paper, in the library and the feed ([similar papers](similar-search.md)) |
+| `feed_for_project` | New [feed](paper-feed.md) papers closest to one project, best first, with percentile, closeness and the nearest project paper |
+| `feed_projects` | Every project with its closest new feed papers, plus the closest to the whole library |
 | `list_conferences` | Conference-years the [conference explorer](conferences.md) has loaded |
 | `conference_topic` | Who publishes on a topic at a conference: top universities and companies, area mix, closest papers; `conference="all"` for every loaded conference with papers per 1,000 per conference and the trend over years |
 | `conference_institution` | One institution at a conference: rank, counts, area mix, collaborators, papers |

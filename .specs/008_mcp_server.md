@@ -111,6 +111,8 @@ conference not loaded returns an error naming its state rather than starting a d
 | `conference_institution` | Best name match, then `store.institution_detail`: rank, papers, fractional, area mix with the conference share, collaborators, authors, papers |
 | `conference_search_papers` | `search.search_papers`: title matches (`title_match`: exact, prefix, phrase, words, most words) then closest by meaning, each with conference; `series`, `year_min`, `year_max` filters |
 | `conference_search_author` | `search.search_authors`: name matches with papers (capped by `papers`), per-conference counts, institutions, co-author count, `possible_identities` when the papers split into groups sharing no institution or co-author |
+| `feed_for_project` | `project_feed.project_feed`: the new feed papers (last `days`, default 7, at most 30) closest to one project (id, name or the one name containing the text), best `k` (default 10, at most 50) first. Per hit `closeness` (mean cosine to the project's three nearest papers), `percentile` (0 to 100 among the window), `library_closeness` / `library_percentile`, `nearest_in_project` with url, and `in_library` when owned. Left out: papers in the library, papers the user rated (`include_rated`, `include_owned` bring them back). Read-only, no model call; `.specs/023_feed_by_project.md` |
+| `feed_projects` | `project_feed.projects_overview`: every visible project with its `per_project` (default 3) closest new papers, and `library` with the closest to the whole library. A project with fewer than three papers that have a vector is listed with a `note` and no hits |
 
 `library_paper_id` comes from `routers.conferences.library_titles()` for the MCP default user.
 

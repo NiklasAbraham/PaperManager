@@ -47,6 +47,25 @@ def visible_papers(driver, user: str) -> tuple[list[dict], bool]:
     return rows, n_users <= 1
 
 
+_PROJECT_QUERY = """
+MATCH (pr:Project) WHERE {pvis}
+OPTIONAL MATCH (p:Paper)-[:IN_PROJECT]->(pr)
+WHERE {vis} AND NOT EXISTS {{ MATCH (p)-[:TAGGED]->(:Tag {{name: $ref_tag}}) }}
+RETURN pr.id AS id, pr.name AS name, [x IN collect(DISTINCT p.id) WHERE x IS NOT NULL] AS paper_ids
+ORDER BY toLower(pr.name)
+"""
+
+
+def project_members(driver) -> list[dict]:
+    """The projects the request user may see, each with the ids of its papers they may see
+    (reference stubs left out): ``[{id, name, paper_ids}]``, by name."""
+    vis, params = paper_visibility_clause("p")
+    pvis, pparams = project_visibility_clause("pr")
+    with driver.session() as s:
+        return [dict(r) for r in s.run(_PROJECT_QUERY.format(vis=vis, pvis=pvis), ref_tag=REF_TAG,
+                                       **{**params, **pparams})]
+
+
 def semantic_snapshot() -> tuple[list[str], np.ndarray]:
     """Ids and vectors held by the library search index right now (empty when it is off, stale or still building)."""
     try:

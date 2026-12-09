@@ -183,7 +183,7 @@ candidate, as `{paper_id, title, similarity}` (titles come from Neo4j with the v
 | `DELETE /feed/{id}/label` | removes the user's label (added: the UI toggles) |
 | `POST /feed/refresh` | starts a refresh now (admin or the only user, else 403); 202, 409 while running |
 
-`GET /feed` also returns `total`, `days`, `positives`, `quality` and `configured` (false until the user chose
+`GET /feed` also takes `project` (id or name: rank by closeness to that project, 404 when unknown or smaller than three papers with a vector) and `sort=score|library`, and each item carries `library_closeness` and `projects` (`.specs/023_feed_by_project.md`). It also returns `total`, `days`, `positives`, `quality` and `configured` (false until the user chose
 a category or a bioRxiv / medRxiv source; the page shows the setup panel then). Hidden by default: anything
 the user labelled, including dismissed. Ids in URLs are URL-encoded and routed with Starlette's `path`
 converter (`/feed/{id:path}/rate`), because bioRxiv DOIs and old arXiv ids contain `/`. Items already in the library (match on `arxiv_id` or DOI, using the

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from services.feed import config, library, model
+from services.feed import config, library, model, projects
 from services.feed.store import FeedStore
 from services.vectorstore import model_config
 
@@ -140,12 +140,39 @@ def _wanted(c, cfg: config.FeedConfig, source: str | None) -> bool:
     return True
 
 
+class UnknownProject(ValueError):
+    """The project asked for does not exist, is not visible, or has too few embedded papers."""
+
+
+SORTS = ("score", "library")
+PROJECTS_PER_ITEM = 3
+
+
+def _members(driver, strict: bool) -> list[dict]:
+    """The user's projects with their papers. The project readout is an extra: when the query fails
+    the digest still ranks, unless a project was asked for by name."""
+    try:
+        return library.project_members(driver)
+    except Exception:  # noqa: BLE001
+        if strict:
+            raise
+        log.exception("Feed: project closeness skipped, the project query failed")
+        return []
+
+
 def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip: int = 0, limit: int = 30,
            include_rated: bool = False, source: str | None = None, now: datetime | None = None,
-           with_neighbours: bool = True, only_ids: list[str] | None = None) -> dict:
+           with_neighbours: bool = True, only_ids: list[str] | None = None,
+           project: str | None = None, sort: str = "score") -> dict:
     """Ranked candidates for ``user``. With ``only_ids`` (a trending list) the pool is exactly those
     candidates, whatever their date, source or label, and they keep the given order; each still
-    gets its score and its nearest library papers."""
+    gets its score and its nearest library papers.
+
+    Every item also carries its closeness to the whole library (``library_closeness``) and to the
+    user's projects (``projects``, the best three by percentile; ``services/feed/projects.py``).
+    ``project`` (id or name) ranks by closeness to that project instead of the classifier score and
+    puts it first in each item's ``projects``; ``sort="library"`` ranks by closeness to the whole
+    library. Raises ``UnknownProject``. Papers the user owns are ranked last either way."""
     from services.library_lookup import build_index
 
     cfg = store.get_config(user) or config.FeedConfig()
@@ -158,6 +185,19 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
     visible = {r["id"] for r in rows}
     lib_ids, lib_mat = library.vectors(store, visible)
     lib_vec = {pid: lib_mat[i] for i, pid in enumerate(lib_ids)}
+
+    if sort not in SORTS:
+        raise ValueError(f"sort must be one of {', '.join(SORTS)}")
+    members = _members(driver, strict=bool(project))
+    groups = projects.build_groups(members, lib_vec.get)
+    chosen = None
+    if project:
+        found = projects.find_project(members, project)
+        if found is None:
+            raise UnknownProject(f"No project {project!r} among the projects you can see")
+        chosen = next((g for g in groups if g.id == found["id"]), None)
+        if chosen is None:
+            raise UnknownProject(f"Project {found['name']!r} has fewer than {projects.MIN_PAPERS} papers with a vector")
 
     if only_ids is not None:
         pool = store.embedded_by_ids(only_ids)
@@ -186,16 +226,31 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
 
     index = build_index([[r["id"], r.get("doi"), r.get("title")] for r in rows])
     titles = {r["id"]: r.get("title") or "" for r in rows}
+    owned = [library.match_candidate(index, c) for c in pool]
+
+    # Closeness to the whole library (reference stubs left out) and to each project.
+    stubs = {r["id"] for r in rows if r.get("stub")}
+    keep = [i for i, pid in enumerate(lib_ids) if pid not in stubs]
+    real = ([lib_ids[i] for i in keep], lib_mat[keep]) if keep else None
+    lib_read, reads = projects.read_pool(X, groups, real, owned) if pool else (None, [])
+    chosen_read = next((r for r in reads if chosen and r.id == chosen.id), None)
 
     items = []
     for i, c in enumerate(pool):
         score = None if scores is None else float(scores[i])
         if only_ids is None and score is not None and cfg.min_score > 0 and score < cfg.min_score:
             continue
-        items.append((c, score, library.match_candidate(index, c), i))
+        items.append((c, score, owned[i], i))
+
+    def closeness(t):
+        if chosen_read is not None:
+            return float(chosen_read.closeness[t[3]])
+        return float(lib_read.closeness[t[3]]) if lib_read is not None else 0.0
 
     if only_ids is not None:
         pass                                                 # keep the list's own order
+    elif chosen_read is not None or (sort == "library" and lib_read is not None):
+        items.sort(key=lambda t: (t[2] is not None, -closeness(t)))
     elif scores is None:
         items.sort(key=lambda t: t[0].published, reverse=True)
         items.sort(key=lambda t: t[2] is not None)           # stable: papers already owned go last
@@ -216,13 +271,21 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
                     break
                 neighbours.append({"paper_id": lib_ids[j], "title": titles.get(lib_ids[j], ""),
                                    "similarity": round(float(sims[j]), 3)})
+        ranked = sorted(reads, key=lambda r: (-r.percentile[i], -r.closeness[i]))
+        if chosen_read is not None:
+            ranked = [chosen_read] + [r for r in ranked if r is not chosen_read]
         out.append({**c.to_public(), "score": None if score is None else round(score, 4),
                     "neighbours": neighbours, "in_library": lib_id is not None, "library_paper_id": lib_id,
-                    "my_label": labels[c.id][0] if c.id in labels else None})
+                    "my_label": labels[c.id][0] if c.id in labels else None,
+                    "library_closeness": None if lib_read is None else
+                    {"closeness": round(float(lib_read.closeness[i]), 3), "percentile": int(round(float(lib_read.percentile[i])))},
+                    "projects": [r.at(i, titles) for r in ranked[:PROJECTS_PER_ITEM]]})
 
     info = {"mode": mode, "positives": n_pos_vec, "quality": m.quality if m else None}
     if only_ids is None:
         with _lock:
             _info[user] = info
     return {"mode": mode, "total": total, "days": days, "skip": skip, "limit": limit,
-            "positives": n_pos_vec, "quality": info["quality"], "items": out}
+            "positives": n_pos_vec, "quality": info["quality"], "items": out,
+            "project": chosen.id if chosen else None, "sort": "project" if chosen else sort,
+            "projects": [{"id": g.id, "name": g.name, "n_papers": g.n_papers, "embedded": len(g.ids)} for g in groups]}

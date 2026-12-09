@@ -90,7 +90,7 @@ This means every capability is available both via HTTP (browser) and via MCP too
 | `embeddings.py` | Legacy per-paper vector for `Paper.embedding` via the LiteLLM embeddings API (`LITELLM_EMBED_MODEL`, empty = off) |
 | `vectorstore/` | The vector store: one namespace per embedding index, each with a manifest naming its model; `model_config.py` is the one place for `EMBED_MODEL` (`019_vector_store.md`) |
 | `conferences/embedder.py` | The CPU embedder (default `BAAI/bge-small-en-v1.5`) behind library search, the feed, similar papers and the conference explorer |
-| `feed/` | Optional paper feed: sources, SQLite store, per-user logistic regression, refresh thread (`018_paper_feed.md`) |
+| `feed/` | Optional paper feed: sources, SQLite store, per-user logistic regression, refresh thread (`018_paper_feed.md`); `projects.py` and `project_feed.py` score new papers against each project (`023_feed_by_project.md`) |
 | `similar_search.py` | Visibility-aware nearest-neighbour search over the `library` and `feed` namespaces |
 | `abstract_backfill.py` | Fills missing abstracts from OpenAlex, Semantic Scholar, arXiv and Crossref |
 | `citation_counts.py` | Citation counts from OpenAlex and Semantic Scholar, refreshed by a background thread |
@@ -132,6 +132,7 @@ Thin FastMCP wrappers that delegate to `db/queries/` and `services/`. Defined in
 - `project_tools.py` — list/create projects, add papers
 - `ai_tools.py` — AI-powered MCP actions
 - `similarity_tools.py` — `find_similar_papers`, `papers_like` (read-only; query vectors come from the backend through `PM_EMBED_URL`)
+- `feed_tools.py` — `feed_for_project`, `feed_projects` (read-only; closeness of new feed papers to a project, from the follow-mode vector stores, no embedding call; `023_feed_by_project.md`)
 
 ---
 

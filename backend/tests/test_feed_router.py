@@ -28,6 +28,10 @@ class Lib:
         self.rows: list[dict] = []
         self.vecs: dict[str, np.ndarray] = {}
         self.single_user = True
+        self.projects: dict[str, tuple[str, list[str]]] = {}      # id -> (name, paper ids)
+
+    def project(self, pid: str, name: str, paper_ids: list[str]) -> None:
+        self.projects[pid] = (name, paper_ids)
 
     def add(self, pid: str, topic: int, *, title: str | None = None, doi=None, rating=None, bookmarked=False,
             status="unread", highlights=0, mine=False, created="2026-01-01T00:00:00",
@@ -50,7 +54,11 @@ def lib(monkeypatch):
         ids = list(lib.vecs)
         return ids, (np.vstack([lib.vecs[i] for i in ids]) if ids else np.zeros((0, 384), np.float32))
 
+    def members(driver):
+        return [{"id": i, "name": n, "paper_ids": list(p)} for i, (n, p) in lib.projects.items()]
+
     monkeypatch.setattr(library, "visible_papers", visible)
+    monkeypatch.setattr(library, "project_members", members)
     monkeypatch.setattr(library, "semantic_snapshot", snapshot)
     monkeypatch.setattr(feed_router, "get_driver", lambda: object())
     return lib
@@ -149,7 +157,8 @@ async def test_empty_library_ranks_newest_first(client, st):
     assert [i["id"] for i in r["items"]] == [ids[1], ids[2], ids[3], ids[0]]
     item = r["items"][0]
     assert set(item) == {"id", "source", "title", "authors", "abstract", "published", "url", "doi", "categories",
-                         "score", "neighbours", "in_library", "library_paper_id", "my_label"}
+                         "score", "neighbours", "in_library", "library_paper_id", "my_label", "library_closeness",
+                         "projects"}
     assert item["score"] is None and item["neighbours"] == [] and item["in_library"] is False
     assert item["my_label"] is None and item["source"] == "arxiv" and item["authors"] == ["Ada Example"]
 
