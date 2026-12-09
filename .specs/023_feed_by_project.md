@@ -15,7 +15,7 @@ For a candidate vector `x` and a group of library papers `G` (a project's papers
 
 - `closeness(x, G)` = mean of the `TOP_K = 3` highest cosines between `x` and the vectors of `G` (unit vectors,
   so a dot product). One near-duplicate does not make a project "close", and a large project is not favoured.
-- `percentile` = the candidate's place (0 to 100) among **all candidates scored in the same request** by
+- `percentile` = the candidate's place (0 to 100, rounded down, so only the best candidate shows 100) among **all candidates scored in the same request** by
   `closeness` (ties share the lower place). Raw cosines of one embedding model sit in a narrow band that differs
   between projects, so the percentile is what is shown and compared across projects.
 - A candidate the user owns (matched to a library paper by DOI or title, `feed/library.py::match_candidate`) never

@@ -278,7 +278,7 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
                     "neighbours": neighbours, "in_library": lib_id is not None, "library_paper_id": lib_id,
                     "my_label": labels[c.id][0] if c.id in labels else None,
                     "library_closeness": None if lib_read is None else
-                    {"closeness": round(float(lib_read.closeness[i]), 3), "percentile": int(round(float(lib_read.percentile[i])))},
+                    {"closeness": round(float(lib_read.closeness[i]), 3), "percentile": int(float(lib_read.percentile[i]))},
                     "projects": [r.at(i, titles) for r in ranked[:PROJECTS_PER_ITEM]]})
 
     info = {"mode": mode, "positives": n_pos_vec, "quality": m.quality if m else None}

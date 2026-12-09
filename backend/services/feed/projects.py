@@ -101,7 +101,7 @@ class Closeness:
     def at(self, i: int, titles: dict[str, str]) -> dict:
         pid = self.ids[int(self.nearest[i])]
         return {"id": self.id, "name": self.name, "closeness": round(float(self.closeness[i]), 3),
-                "percentile": int(round(float(self.percentile[i]))),
+                "percentile": int(float(self.percentile[i])),
                 "nearest": {"paper_id": pid, "title": titles.get(pid, "")}}
 
 

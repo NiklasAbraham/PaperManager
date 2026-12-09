@@ -82,12 +82,12 @@ class _Pool:
             "title": c.title, "url": c.url, "id": c.id, "published": c.published, "source": c.source,
             "authors": ", ".join(c.authors[:AUTHORS]) + (" et al." if len(c.authors) > AUTHORS else ""),
             "categories": c.categories[:3],
-            "closeness": round(float(read.closeness[i]), 3), "percentile": int(round(float(read.percentile[i]))),
+            "closeness": round(float(read.closeness[i]), 3), "percentile": int(float(read.percentile[i])),
             nearest_key: {"paper_id": nearest, "title": self.titles.get(nearest, ""), "url": ss.paper_url(nearest)},
         }
         if self.lib_read is not None:
             out["library_closeness"] = round(float(self.lib_read.closeness[i]), 3)
-            out["library_percentile"] = int(round(float(self.lib_read.percentile[i])))
+            out["library_percentile"] = int(float(self.lib_read.percentile[i]))
         if self.owned[i]:
             out["in_library"] = ss.paper_url(self.owned[i])
         return {k: v for k, v in out.items() if v not in (None, "", [])}
