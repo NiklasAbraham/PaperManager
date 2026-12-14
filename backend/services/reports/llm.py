@@ -144,6 +144,27 @@ def _anthropic_client(model: str):
     return ai._work_client() if model == "claude-work" else ai._personal_client()
 
 
+def _inkling_complete(messages: list[dict], max_tokens: int, json_mode: bool) -> str:
+    """One Inkling call, tried again when the server does not answer in time or drops the connection.
+    The GPU server stops a generation whose caller has gone, so an abandoned attempt does not hold its slot."""
+    import openai
+
+    from services import litellm_client
+
+    attempts = max(1, settings.inkling_attempts)
+    for n in range(1, attempts + 1):
+        try:
+            return litellm_client.chat_completion(
+                messages, model=settings.inkling_model, provider="litellm", fallback=False, json_mode=json_mode,
+                max_tokens=max_tokens, timeout=settings.inkling_timeout, max_retries=0,
+            )
+        except (openai.APITimeoutError, openai.APIConnectionError) as exc:
+            if n == attempts:
+                raise
+            log.warning("Inkling did not answer (%s), attempt %d of %d", type(exc).__name__, n, attempts)
+    raise AssertionError("unreachable")
+
+
 def complete(messages: list[dict], *, model: str, max_tokens: int, json_mode: bool = False) -> str:
     """Run one chat completion and return the text. Raises on provider errors."""
     if model not in MODELS:
@@ -153,10 +174,7 @@ def complete(messages: list[dict], *, model: str, max_tokens: int, json_mode: bo
 
         if not inkling_enabled():
             raise RuntimeError("Inkling is switched off")
-        return litellm_client.chat_completion(
-            messages, model=settings.inkling_model, provider="litellm", fallback=False, json_mode=json_mode,
-            max_tokens=max_tokens, timeout=settings.inkling_timeout, max_retries=0,
-        )
+        return _inkling_complete(messages, max_tokens, json_mode)
     if model == "fast":
         from services import litellm_client
 

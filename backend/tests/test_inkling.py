@@ -69,6 +69,44 @@ def test_complete_calls_litellm_by_model_id_without_fallback(flags, monkeypatch)
     assert seen["fallback"] is False and seen["json_mode"] is True and seen["timeout"] == settings.inkling_timeout
 
 
+def test_a_call_that_times_out_is_tried_again_then_gives_up(flags, monkeypatch):
+    import httpx
+    import openai
+
+    monkeypatch.setattr(settings, "inkling_attempts", 3)
+    calls = []
+
+    def flaky(messages, model=None, **kw):
+        calls.append(kw["timeout"])
+        if len(calls) < 3:
+            raise openai.APITimeoutError(request=httpx.Request("POST", "https://proxy.example.invalid"))
+        return "third time"
+
+    monkeypatch.setattr(litellm_client, "chat_completion", flaky)
+    assert llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=10) == "third time"
+    assert calls == [settings.inkling_timeout] * 3
+
+    def dead(messages, model=None, **kw):
+        raise openai.APIConnectionError(request=httpx.Request("POST", "https://proxy.example.invalid"))
+
+    monkeypatch.setattr(litellm_client, "chat_completion", dead)
+    with pytest.raises(openai.APIConnectionError):
+        llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=10)
+
+
+def test_other_errors_are_not_retried(flags, monkeypatch):
+    calls = []
+
+    def bad(messages, model=None, **kw):
+        calls.append(1)
+        raise ValueError("bad request")
+
+    monkeypatch.setattr(litellm_client, "chat_completion", bad)
+    with pytest.raises(ValueError):
+        llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=10)
+    assert len(calls) == 1
+
+
 def test_complete_refuses_when_switched_off(flags, monkeypatch):
     flags["inkling"] = False
     with pytest.raises(RuntimeError, match="switched off"):

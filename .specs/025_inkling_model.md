@@ -11,8 +11,9 @@ A fourth model id, `inkling`, next to `fast`, `claude` and `claude-work`: a mode
 - it always goes through the LiteLLM proxy, whatever `AI_PROVIDER` is (`litellm_client.chat_completion(provider="litellm")`);
 - it is **never retried** on Anthropic (`fallback=False`): `fast` falls back to Haiku when the proxy fails and `AI_FALLBACK`
   is on, which would silently turn a "run it on my own GPU" job into a paid one;
-- no cost in the token ledger (`USAGE_LITELLM_FREE`), `max_retries=0`, timeout `INKLING_TIMEOUT` (default 900 s: the GPU
+- no cost in the token ledger (`USAGE_LITELLM_FREE`), `max_retries=0`, timeout `INKLING_TIMEOUT` (default 300 s per attempt: the GPU
   serves one request at a time, so calls queue behind each other and behind other users of the same server);
+- an attempt that times out or loses the connection is repeated, `INKLING_ATTEMPTS` (default 3) times in all, because one hung call ended a 6-hour wiki build on 9 Dec 2026 (the GPU server stops a generation whose caller is gone, so an abandoned attempt frees its slot);
 - evidence budget 20,000 characters per section, like `fast` on LiteLLM.
 
 On the author's instance `fast` already ends up on the same model (the proxy's old Gemma id is an alias for it); the
