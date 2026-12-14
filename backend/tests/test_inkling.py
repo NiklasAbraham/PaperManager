@@ -74,6 +74,7 @@ def test_a_call_that_times_out_is_tried_again_then_gives_up(flags, monkeypatch):
     import openai
 
     monkeypatch.setattr(settings, "inkling_attempts", 3)
+    monkeypatch.setattr(settings, "inkling_backoff", 0.0)
     calls = []
 
     def flaky(messages, model=None, **kw):
@@ -92,6 +93,25 @@ def test_a_call_that_times_out_is_tried_again_then_gives_up(flags, monkeypatch):
     monkeypatch.setattr(litellm_client, "chat_completion", dead)
     with pytest.raises(openai.APIConnectionError):
         llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=10)
+
+
+def test_a_proxy_500_while_the_gpu_server_restarts_is_waited_out(flags, monkeypatch):
+    import httpx
+    import openai
+
+    monkeypatch.setattr(settings, "inkling_backoff", 0.0)
+    calls = []
+
+    def restarting(messages, model=None, **kw):
+        calls.append(1)
+        if len(calls) < 3:
+            resp = httpx.Response(500, request=httpx.Request("POST", "https://proxy.example.invalid"))
+            raise openai.InternalServerError("Cannot connect to host", response=resp, body=None)
+        return "back"
+
+    monkeypatch.setattr(litellm_client, "chat_completion", restarting)
+    assert llm.complete([{"role": "user", "content": "hi"}], model="inkling", max_tokens=10) == "back"
+    assert len(calls) == 3
 
 
 def test_other_errors_are_not_retried(flags, monkeypatch):

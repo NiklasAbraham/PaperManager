@@ -136,7 +136,8 @@ class Settings(BaseSettings):
     inkling_enabled: bool = False  # the default of the switch (off: a server without that model offers nothing); an admin's choice on the page overrides it
     inkling_model: str = "thinkingmachines/inkling-2-mini"  # the id LiteLLM serves it under
     inkling_timeout: float = 300.0  # seconds per attempt: a normal call takes under a minute, but the GPU serves one request at a time
-    inkling_attempts: int = 3  # tries per call when the server does not answer in time (a hung call killed a 6-hour wiki build on 9 Dec 2026)
+    inkling_attempts: int = 5  # tries per call when the server does not answer (a hung call killed a 6-hour wiki build on 9 Dec 2026, a restart of the GPU server a second one on 14 Dec)
+    inkling_backoff: float = 20.0  # seconds before the second attempt; 40, 60, 60 after
 
     # Project wikis (services/wiki, .specs/024_project_wiki.md): keep built wikis up to date in the background.
     wiki_auto: bool = True
