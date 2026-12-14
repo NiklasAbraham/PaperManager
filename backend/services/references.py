@@ -25,7 +25,7 @@ import re
 import json
 import time
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait as _wait_futures
 
 import os
 
@@ -48,6 +48,14 @@ _AI_CHUNK_CHARS = 6000
 _AI_MAX_SECTION_CHARS = 120_000
 _AI_TIMEOUT = 120.0
 _AI_WORKERS = 4
+# A Claude endpoint that drops packets (Claude Work's proxy outside its network)
+# makes every connect wait for the full timeout once per resolved IP and retry;
+# with three IPs and the SDK's two retries one chunk hung 18 min, and the
+# single-slot preanalyze queue sat behind it for hours (14 Dec 2026).
+_AI_CONNECT_TIMEOUT = 10.0
+_AI_BUDGET_SECONDS = float(os.environ.get("REFERENCES_AI_BUDGET_SECONDS", "480"))
+_WORK_DOWN_SECONDS = 1800.0
+_work_down_until = 0.0
 
 # A source is accepted when it reaches this fraction of the parser's count.
 _COMPLETE_FRACTION = 0.8
@@ -573,8 +581,10 @@ def _claude_extract(text: str, *, prefer_work: bool = True) -> list[dict]:
     import anthropic
 
     attempts = []
-    if work_key and prefer_work:
-        kwargs: dict = {"api_key": work_key, "http_client": anthropic.DefaultHttpxClient(verify=False), "timeout": _AI_TIMEOUT}
+    timeout = httpx.Timeout(_AI_TIMEOUT, connect=_AI_CONNECT_TIMEOUT)
+    if work_key and prefer_work and time.monotonic() >= _work_down_until:
+        kwargs: dict = {"api_key": work_key, "http_client": anthropic.DefaultHttpxClient(verify=False),
+                        "timeout": timeout, "max_retries": 0}
         if work_base:
             kwargs["base_url"] = work_base
         attempts.append(("Claude Work", kwargs, "claude-sonnet-4-6"))
@@ -583,7 +593,8 @@ def _claude_extract(text: str, *, prefer_work: bool = True) -> list[dict]:
             "api_key": personal_key,
             "base_url": "https://api.anthropic.com",
             "http_client": anthropic.DefaultHttpxClient(verify=settings.ssl_verify if settings.ssl_verify is not False else False),
-            "timeout": _AI_TIMEOUT,
+            "timeout": timeout,
+            "max_retries": 1,
         }, "claude-haiku-4-5-20251001"))
 
     for name, kwargs, model in attempts:
@@ -599,8 +610,27 @@ def _claude_extract(text: str, *, prefer_work: bool = True) -> list[dict]:
                 log.debug("References chunk via %s | count=%d", name, len(refs))
                 return refs
         except Exception as exc:
+            if name == "Claude Work" and _unreachable(exc):
+                _mark_work_down(exc)
             log.debug("%s references failed: %s", name, exc)
     return []
+
+
+def _unreachable(exc: BaseException) -> bool:
+    """True when the endpoint could not be connected to at all (not a slow answer)."""
+    cause = exc
+    while cause is not None:
+        if isinstance(cause, (httpx.ConnectError, httpx.ConnectTimeout)):
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
+def _mark_work_down(exc: BaseException) -> None:
+    global _work_down_until
+    if time.monotonic() >= _work_down_until:
+        log.warning("Claude Work unreachable, skipped for %d min | %s", _WORK_DOWN_SECONDS // 60, exc)
+    _work_down_until = time.monotonic() + _WORK_DOWN_SECONDS
 
 
 def _litellm_extract(text: str) -> list[dict]:
@@ -630,11 +660,17 @@ def _run_chunks(section: str, use_claude: bool) -> list[dict]:
     chunks = _chunk_section(section)
     if not chunks:
         return []
-    with ThreadPoolExecutor(max_workers=min(_AI_WORKERS, len(chunks))) as pool:
-        parts = list(pool.map(lambda c: _extract_chunk(c, use_claude), chunks))
+    # A wall-clock budget, so one slow paper cannot hold the upload queue: chunks
+    # not back in time are dropped (the caller falls back to S2 / the parser) and
+    # their threads finish in the background, bounded by the client timeouts.
+    pool = ThreadPoolExecutor(max_workers=min(_AI_WORKERS, len(chunks)), thread_name_prefix="refs-ai")
+    futures = [pool.submit(_extract_chunk, c, use_claude) for c in chunks]
+    done, late = _wait_futures(futures, timeout=_AI_BUDGET_SECONDS)
+    pool.shutdown(wait=False, cancel_futures=True)
+    parts = [f.result() if f in done and not f.exception() else [] for f in futures]
     refs = [r for part in parts for r in part]
-    log.info("AI references | chunks=%d | refs=%d | empty_chunks=%d",
-             len(chunks), len(refs), sum(1 for p in parts if not p))
+    log.info("AI references | chunks=%d | refs=%d | empty_chunks=%d | over_budget=%d",
+             len(chunks), len(refs), sum(1 for p in parts if not p), len(late))
     return _dedupe(refs)
 
 

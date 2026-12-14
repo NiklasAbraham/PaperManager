@@ -25,6 +25,8 @@ _CACHE_ROOT = Path(os.environ.get("INGEST_PREPROCESS_DIR", "/tmp/papermanager_pr
 # /preprocess runs ensure_started on the event loop, the whole server).
 _lock = threading.RLock()
 _events: dict[str, threading.Event] = {}
+# Keys whose worker thread this process started and has not finished.
+_live: set[str] = set()
 
 # On-demand Docling allows only ONE instance — concurrent starts get HTTP 409
 # from the inference manager. Serialize so each queued PDF runs Docling in turn
@@ -83,9 +85,14 @@ def _write_status(key: str, status: str, *, error: str | None = None, caption_me
 
 def get_status(key: str) -> dict[str, Any]:
     """Return {status: pending|running|ready|error|missing, ...}."""
-    st = _read_status(key)
-    if not st:
-        return {"preprocess_key": key, "status": "missing"}
+    with _lock:
+        st = _read_status(key)
+        if not st:
+            return {"preprocess_key": key, "status": "missing"}
+        if st.get("status") in ("pending", "running") and key not in _live:
+            # Left behind by a backend restart: no thread will ever finish it.
+            # "error" stops the queue's poll; re-queueing starts it again.
+            return {"preprocess_key": key, **st, "status": "error", "error": "interrupted by a backend restart"}
     return {"preprocess_key": key, **st}
 
 
@@ -133,6 +140,7 @@ def _run_docling(key: str, pdf_bytes: bytes, caption_method: str) -> None:
             log.exception("Preprocess failed | key=%s", key[:12])
             _write_status(key, "error", error=str(exc), caption_method=caption_method)
         finally:
+            _live.discard(key)
             _event_for(key).set()
             # Figures are on disk now, so nothing from this job needs to stay
             # resident. Hand the freed arenas back to the OS.
@@ -149,10 +157,13 @@ def ensure_started(pdf_bytes: bytes, caption_method: str = "docling") -> dict[st
     key = pdf_cache_key(pdf_bytes)
     with _lock:
         st = _read_status(key)
-        if st and st.get("status") in ("running", "ready"):
+        if st and st.get("status") == "ready":
+            return {"preprocess_key": key, "status": "ready"}
+        # "pending" / "running" on disk count only while this process has the
+        # thread: after a backend restart they are left behind and would hold
+        # the file at "running" until the 24 h TTL.
+        if st and st.get("status") in ("pending", "running") and key in _live:
             return {"preprocess_key": key, "status": st["status"]}
-        if st and st.get("status") == "pending":
-            return {"preprocess_key": key, "status": "pending"}
 
         _event_for(key).clear()
         _write_status(key, "pending", caption_method=caption_method)
@@ -162,6 +173,7 @@ def ensure_started(pdf_bytes: bytes, caption_method: str = "docling") -> dict[st
             name=f"preprocess-{key[:8]}",
             daemon=True,
         )
+        _live.add(key)
         thread.start()
     return {"preprocess_key": key, "status": "pending"}
 
@@ -183,6 +195,9 @@ def wait_for_result(key: str, timeout: float = 600.0) -> dict[str, Any] | None:
             log.warning("Preprocess error for %s: %s", key[:12], st.get("error"))
             return None
         if status in ("pending", "running"):
+            if key not in _live:
+                log.warning("Preprocess job was interrupted by a restart | key=%s", key[:12])
+                return None
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break

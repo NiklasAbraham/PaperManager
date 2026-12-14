@@ -28,6 +28,8 @@ _CACHE_ROOT = Path(os.environ.get("INGEST_ANALYSIS_DIR", "/tmp/papermanager_anal
 # re-acquires it. A plain Lock would self-deadlock the calling thread.
 _lock = threading.RLock()
 _events: dict[str, threading.Event] = {}
+# Keys whose worker thread this process started and has not finished.
+_live: set[str] = set()
 
 # Serialize the heavy LLM work. The library runs against a single-GPU LiteLLM
 # proxy, so running every queued file's analysis at once just thrashes the GPU
@@ -81,9 +83,14 @@ def _write_status(key: str, status: str, *, error: str | None = None) -> None:
 
 def get_status(key: str) -> dict[str, Any]:
     """Return {status: pending|running|ready|error|missing, ...}."""
-    st = _read_status(key)
-    if not st:
-        return {"analysis_key": key, "status": "missing"}
+    with _lock:
+        st = _read_status(key)
+        if not st:
+            return {"analysis_key": key, "status": "missing"}
+        if st.get("status") in ("pending", "running") and key not in _live:
+            # Left behind by a backend restart: no thread will ever finish it.
+            # "error" stops the queue's poll; re-queueing starts it again.
+            return {"analysis_key": key, **st, "status": "error", "error": "interrupted by a backend restart"}
     return {"analysis_key": key, **st}
 
 
@@ -99,6 +106,7 @@ def _run_analysis(key: str) -> None:
     pdf_bytes = _pending_bytes.pop(key, None)
     if pdf_bytes is None:
         _write_status(key, "error", error="missing pdf bytes")
+        _live.discard(key)
         _event_for(key).set()
         return
 
@@ -187,6 +195,7 @@ def _run_analysis(key: str) -> None:
             log.exception("Preanalyze failed | key=%s", key[:12])
             _write_status(key, "error", error=str(exc))
         finally:
+            _live.discard(key)
             _event_for(key).set()
             # Result is on disk; the PDF bytes and full raw text can go back to the OS.
             from services.mem import trim_memory
@@ -206,10 +215,13 @@ def ensure_started(pdf_bytes: bytes) -> dict[str, Any]:
     key = analysis_cache_key(pdf_bytes)
     with _lock:
         st = _read_status(key)
-        if st and st.get("status") in ("running", "ready"):
+        if st and st.get("status") == "ready":
+            return {"analysis_key": key, "status": "ready"}
+        # "pending" / "running" on disk count only while this process has the
+        # thread: after a backend restart they are left behind and would hold
+        # the file at "running" until the 24 h TTL.
+        if st and st.get("status") in ("pending", "running") and key in _live:
             return {"analysis_key": key, "status": st["status"]}
-        if st and st.get("status") == "pending":
-            return {"analysis_key": key, "status": "pending"}
 
         _event_for(key).clear()
         _pending_bytes[key] = pdf_bytes
@@ -220,6 +232,7 @@ def ensure_started(pdf_bytes: bytes) -> dict[str, Any]:
             name=f"preanalyze-{key[:8]}",
             daemon=True,
         )
+        _live.add(key)
         thread.start()
     return {"analysis_key": key, "status": "pending"}
 
@@ -252,6 +265,9 @@ def wait_for_result(key: str, timeout: float = 180.0) -> dict[str, Any] | None:
             log.warning("Preanalyze error for %s: %s", key[:12], st.get("error"))
             return None
         if status in ("pending", "running"):
+            if key not in _live:
+                log.warning("Preanalyze job was interrupted by a restart | key=%s", key[:12])
+                return None
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
