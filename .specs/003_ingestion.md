@@ -136,7 +136,7 @@ same `POST /papers/upload` pipeline as a drag-and-drop upload (Docling text, Dri
 embedding, topics, claims, references, figures). Unlike Bulk Import it stores full text.
 
 ```bash
-docker exec -w /app papermanager-backend-1 \
+docker exec -w /app papermanager-app-1 \
     python scripts/import_to_project.py scripts/imports/<manifest>.json [--dry-run]
 ```
 
@@ -235,10 +235,10 @@ a short title is filled instead of duplicated.
 `backend/scripts/merge_duplicates.py`, run inside the backend container:
 
 ```bash
-docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py scan [--show CLASSES] [--json F]
-docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py fix-dois --verify-arxiv [--apply]
-docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py merge --classes CLASSES [--apply]
-docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py repair --backup B --log L [--apply]
+docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py scan [--show CLASSES] [--json F]
+docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py fix-dois --verify-arxiv [--apply]
+docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py merge --classes CLASSES [--apply]
+docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py repair --backup B --log L [--apply]
 ```
 
 - **Detection** (`services/duplicate_scan.py`): normalised DOI with agreeing titles; identical

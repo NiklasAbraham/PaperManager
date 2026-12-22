@@ -133,7 +133,7 @@ conference not loaded returns an error naming its state rather than starting a d
 ## What every chat pays (`tools/_compact.py`)
 
 Every Claude Code session starts its own `python mcp_server.py` (the desk: `docker exec -i
-papermanager-backend-1 python mcp_server.py`, `ENABLE_TOOL_SEARCH=false`), so startup time and the
+papermanager-app-1 python mcp_server.py`, `ENABLE_TOOL_SEARCH=false`), so startup time and the
 tool definitions are paid per session, and results are read on every turn.
 
 - **Startup.** `services.ai` (anthropic + openai SDKs, ~2 s), `pypdf`, torch and transformers are

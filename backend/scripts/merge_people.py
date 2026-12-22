@@ -1,7 +1,7 @@
 """Find and merge duplicate Person nodes (the People page's "Duplicates" button does the same).
 
-    docker exec -w /app papermanager-backend-1 python scripts/merge_people.py            # list groups
-    docker exec -w /app papermanager-backend-1 python scripts/merge_people.py --apply
+    docker exec -w /app papermanager-app-1 python scripts/merge_people.py            # list groups
+    docker exec -w /app papermanager-app-1 python scripts/merge_people.py --apply
 
 Matching rules and the merge itself: services/person_duplicates.py. ``--no-initials`` skips the
 initials rule ("C. P. Robert" = "Christian P. Robert"). ``--exclude`` takes id prefixes whose

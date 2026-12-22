@@ -3,8 +3,8 @@
 
 Run inside the backend container:
 
-    docker exec -w /app papermanager-backend-1 python scripts/repair_reference_stubs.py          # dry run
-    docker exec -w /app papermanager-backend-1 python scripts/repair_reference_stubs.py --apply
+    docker exec -w /app papermanager-app-1 python scripts/repair_reference_stubs.py          # dry run
+    docker exec -w /app papermanager-app-1 python scripts/repair_reference_stubs.py --apply
 
 1. Drop the ``from-references`` tag from papers that have a PDF (reference import used to tag
    whatever node a reference matched, and merges carry stub tags onto keepers).

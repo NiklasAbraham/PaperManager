@@ -60,7 +60,7 @@ def setup_oauth():
     print(f"\n✅ Success! Token saved to {TOKEN_FILE}")
     print("\nNext steps:")
     print("1. Copy this file to the Docker container:")
-    print(f"   docker cp {TOKEN_FILE} papermanager-backend-1:/app/token.json")
+    print(f"   docker cp {TOKEN_FILE} papermanager-app-1:/app/token.json")
     print("2. Restart the backend:")
     print("   docker compose restart backend")
 
