@@ -3,7 +3,7 @@
 Run inside the backend container so the app modules, Drive credentials and the
 running API are all reachable:
 
-    docker exec -w /app papermanager-backend-1 \
+    docker exec -w /app papermanager-app-1 \
         python scripts/import_to_project.py scripts/imports/<manifest>.json
 
 Manifest (JSON, kept in scripts/imports/ as the record of what was imported):

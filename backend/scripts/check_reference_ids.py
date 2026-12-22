@@ -1,7 +1,7 @@
 """Vet the DOIs / arXiv ids of existing citation stubs (papers tagged from-references).
 
-    docker exec -w /app papermanager-backend-1 python scripts/check_reference_ids.py            # dry run
-    docker exec -w /app papermanager-backend-1 python scripts/check_reference_ids.py --apply    # write
+    docker exec -w /app papermanager-app-1 python scripts/check_reference_ids.py            # dry run
+    docker exec -w /app papermanager-app-1 python scripts/check_reference_ids.py --apply    # write
     ... --limit 500   only the first N stubs (newest first)
 
 Stubs made before services/citecheck.py vetted extraction can carry a DOI cut at a line break

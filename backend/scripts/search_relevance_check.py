@@ -5,7 +5,7 @@ all-caps, a pasted abstract sentence, a highlight, a note, a natural-language qu
 and reports whether the expected paper is in the top 3 (and top 10). The cases are
 written for Niklas's library; on another library most will simply miss.
 
-    docker exec -w /app papermanager-backend-1 python scripts/search_relevance_check.py
+    docker exec -w /app papermanager-app-1 python scripts/search_relevance_check.py
     ... --mode lexical            # one mode only (default: lexical and hybrid)
     ... --impl /tmp/old_search.py # score another implementation of search_papers()
                                   # (e.g. `git show <rev>:backend/db/queries/search.py`)

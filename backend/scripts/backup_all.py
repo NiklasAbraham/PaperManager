@@ -2,9 +2,9 @@
 
 Run inside the backend container, then copy the directory out:
 
-    docker exec -w /app papermanager-backend-1 \
+    docker exec -w /app papermanager-app-1 \
         python scripts/backup_all.py --out /tmp/pm_backup [--markdown MasterThesis]
-    docker cp papermanager-backend-1:/tmp/pm_backup <host dir>
+    docker cp papermanager-app-1:/tmp/pm_backup <host dir>
 
 Contents (all through the app's own export endpoints, as the default user):
 
