@@ -23,7 +23,8 @@ function authorsLine(authors: string[]): string {
 function Closeness({ item }: { item: FeedItem }) {
   const lib = item.library_closeness;
   const projects = item.projects ?? [];
-  if (!lib && projects.length === 0) return null;
+  const members = (item.collections ?? []).filter((c) => c.member);
+  if (!lib && projects.length === 0 && members.length === 0) return null;
   const chip = "inline-flex items-baseline gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-ink-2";
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Closeness">
@@ -43,6 +44,15 @@ function Closeness({ item }: { item: FeedItem }) {
         </span>
       ))}
       <span className="text-xs text-ink-3">of this window</span>
+      {members.map((c) => (
+        <span
+          key={c.slug}
+          className="inline-flex items-baseline gap-1 rounded-full border border-accent-border px-2 py-0.5 text-xs text-ink-2"
+          title={`Close to ${c.hits} of the ${c.of} texts of the collection ${c.name}. Nearest: ${c.nearest}`}
+        >
+          {c.name} <b className="tabular-nums text-ink">{c.hits}/{c.of}</b>
+        </span>
+      ))}
     </div>
   );
 }

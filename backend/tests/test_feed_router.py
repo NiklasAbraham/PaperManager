@@ -158,7 +158,7 @@ async def test_empty_library_ranks_newest_first(client, st):
     item = r["items"][0]
     assert set(item) == {"id", "source", "title", "authors", "abstract", "published", "url", "doi", "categories",
                          "score", "neighbours", "in_library", "library_paper_id", "my_label", "library_closeness",
-                         "projects"}
+                         "projects", "collections"}
     assert item["score"] is None and item["neighbours"] == [] and item["in_library"] is False
     assert item["my_label"] is None and item["source"] == "arxiv" and item["authors"] == ["Ada Example"]
 

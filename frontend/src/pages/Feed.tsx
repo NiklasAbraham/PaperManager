@@ -9,7 +9,7 @@ import {
   rateFeedItem,
   refreshFeed,
 } from "../api/feed";
-import type { FeedConfig, FeedDigest, FeedItem, FeedProjectInfo, FeedSort, FeedStatus as Status } from "../api/feed";
+import type { FeedCollectionInfo, FeedConfig, FeedDigest, FeedItem, FeedProjectInfo, FeedSort, FeedStatus as Status } from "../api/feed";
 import { listProjects } from "../api/client";
 import FeedRow from "../components/feed/FeedRow";
 import FeedSetup from "../components/feed/FeedSetup";
@@ -19,10 +19,12 @@ import { EmptyState, ErrorNote, PageHeader, Spinner, btnSecondary, errorMessage,
 const PAGE = 30;
 const DAY_CHOICES = [1, 2, 3, 5, 7, 14];
 const PROJECT_PREFIX = "project:";
+const COLLECTION_PREFIX = "collection:";
 
 /** The "Rank by" value as the API takes it: the classifier (default), the whole library, or one project. */
-function rankParams(rankBy: string): { sort?: FeedSort; project?: string } {
+function rankParams(rankBy: string): { sort?: FeedSort; project?: string; collection?: string } {
   if (rankBy.startsWith(PROJECT_PREFIX)) return { project: rankBy.slice(PROJECT_PREFIX.length) };
+  if (rankBy.startsWith(COLLECTION_PREFIX)) return { collection: rankBy.slice(COLLECTION_PREFIX.length) };
   return rankBy === "library" ? { sort: "library" } : {};
 }
 
@@ -41,6 +43,7 @@ export default function Feed() {
   const [includeRated, setIncludeRated] = useState(false);
   const [rankBy, setRankBy] = useState("score");
   const [rankOptions, setRankOptions] = useState<FeedProjectInfo[]>([]);
+  const [collectionOptions, setCollectionOptions] = useState<FeedCollectionInfo[]>([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -68,6 +71,7 @@ export default function Feed() {
         setDigest(d);
         setItems(d.items);
         if (d.projects) setRankOptions(d.projects);
+        if (d.collections) setCollectionOptions(d.collections);
       })
       .catch((e) => {
         if (id === seq.current) setError(errorMessage(e, "Could not load the feed"));
@@ -266,6 +270,9 @@ export default function Feed() {
                 <option value="library">Closest to my library</option>
                 {rankOptions.map((p) => (
                   <option key={p.id} value={`${PROJECT_PREFIX}${p.id}`}>Project: {p.name}</option>
+                ))}
+                {collectionOptions.map((c) => (
+                  <option key={c.slug} value={`${COLLECTION_PREFIX}${c.slug}`}>Collection: {c.name} (members only)</option>
                 ))}
               </select>
             </label>

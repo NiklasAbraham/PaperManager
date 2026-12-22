@@ -59,6 +59,28 @@ export interface FeedProjectInfo {
   embedded: number;
 }
 
+/** One private collection's reading of a paper: how many of its snippets the paper hits, and whether that is a majority. */
+export interface FeedCollectionScore {
+  slug: string;
+  name: string;
+  hits: number;
+  of: number;
+  member: boolean;
+  margin: number;
+  /** Title of the snippet the paper is nearest to. */
+  nearest: string;
+}
+
+export interface FeedCollectionInfo {
+  slug: string;
+  name: string;
+  snippets: number;
+  /** Hits needed to be a member. */
+  needed?: number;
+  /** Share of the stored feed that qualifies. */
+  reference_rate?: number;
+}
+
 export interface FeedItem {
   id: string;
   source: FeedSource;
@@ -78,6 +100,8 @@ export interface FeedItem {
   library_closeness?: FeedCloseness | null;
   /** The best-fitting projects (three), the one ranked by first. */
   projects?: FeedProjectScore[];
+  /** Reading of each private collection on the server (absent on an older server). */
+  collections?: FeedCollectionScore[];
 }
 
 export interface FeedDigest {
@@ -94,6 +118,10 @@ export interface FeedDigest {
   projects?: FeedProjectInfo[];
   /** The project the list is ranked by, if any. */
   project?: string | null;
+  /** Private collections on the server; the choices of "Rank by" next to the projects. */
+  collections?: FeedCollectionInfo[];
+  /** The collection the list is filtered and ranked by, if any. */
+  collection?: string | null;
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -113,7 +141,7 @@ export function putFeedConfig(config: FeedConfig): Promise<FeedConfig> {
 
 export type FeedSort = "score" | "library";
 
-export function listFeed(params: { days?: number; skip?: number; limit?: number; include_rated?: boolean; source?: FeedSource; project?: string; sort?: FeedSort } = {}): Promise<FeedDigest> {
+export function listFeed(params: { days?: number; skip?: number; limit?: number; include_rated?: boolean; source?: FeedSource; project?: string; sort?: FeedSort; collection?: string } = {}): Promise<FeedDigest> {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null) sp.set(k, String(v));

@@ -233,3 +233,7 @@ backend/data/
 
 # Blender reel iteration rounds (large, local only; see marketing/reels/rounds/README.md)
 marketing/reels/rounds/
+
+# Private collections (snippet texts of what I am working on): local only, never pushed
+backend/collections/
+/collections/

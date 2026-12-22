@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from db.connection import get_driver
 from services.auth import get_current_user
-from services.feed import config, pipeline, ranking
+from services.feed import collections, config, pipeline, ranking
 from services.feed.store import get_store
 
 log = logging.getLogger(__name__)
@@ -121,17 +121,23 @@ def feed(
     source: Source | None = None,
     project: str | None = Query(None, max_length=200, description="Project id or name: rank by closeness to it"),
     sort: Literal["score", "library"] = "score",
+    collection: str | None = Query(None, max_length=64, description="Private collection (slug): only its members, ranked by snippets hit"),
+    members_only: bool = Query(True, description="With a collection: drop the papers that are not members (false: rank all)"),
     user: str = Depends(get_current_user),
 ) -> dict:
     """The ranked digest for the current user. Each item carries its closeness to the whole library and to
-    the user's best-fitting projects; ``project`` ranks by one project, ``sort=library`` by the whole library."""
+    the user's best-fitting projects; ``project`` ranks by one project, ``sort=library`` by the whole library.
+    ``collection`` filters to one private collection's members and ranks by them (``services/feed/collections.py``)."""
     store = get_store()
     cfg = store.get_config(user) or config.FeedConfig()
     try:
         out = ranking.digest(get_driver(), store, user, days=days, skip=skip, limit=limit,
-                             include_rated=include_rated, source=source, project=project, sort=sort)
-    except ranking.UnknownProject as exc:
+                             include_rated=include_rated, source=source, project=project, sort=sort,
+                             collection=collection, members_only=members_only)
+    except (ranking.UnknownProject, ranking.UnknownCollection) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except collections.CollectionUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     out["configured"] = bool(cfg.arxiv_categories) or any(s != "arxiv" for s in cfg.sources)
     return out
 

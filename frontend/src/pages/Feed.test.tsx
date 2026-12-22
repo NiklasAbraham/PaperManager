@@ -158,6 +158,22 @@ describe("Feed", () => {
     expect(vi.mocked(feed.listFeed).mock.lastCall?.[0]).not.toHaveProperty("project");
   });
 
+  it("filters and ranks by a private collection, and shows its chip on member rows", async () => {
+    const user = userEvent.setup();
+    const member = { slug: "mine", name: "My topics", hits: 31, of: 50, member: true, margin: 0.05, nearest: "A snippet title" };
+    vi.mocked(feed.listFeed).mockResolvedValue(digest([item({ collections: [member] })], {
+      collections: [{ slug: "mine", name: "My topics", snippets: 50 }],
+    }));
+    renderPage();
+    const select = await screen.findByLabelText("Rank by");
+    await waitFor(() => expect(within(select).getByRole("option", { name: /Collection: My topics/ })).toBeInTheDocument());
+    const row = within(await screen.findByRole("list", { name: "Papers" })).getAllByRole("listitem")[0];
+    expect(within(row).getByLabelText("Closeness")).toHaveTextContent("My topics 31/50");
+    await user.selectOptions(select, "collection:mine");
+    await waitFor(() => expect(feed.listFeed).toHaveBeenLastCalledWith(expect.objectContaining({ collection: "mine" })));
+    expect(vi.mocked(feed.listFeed).mock.lastCall?.[0]).not.toHaveProperty("project");
+  });
+
   it("shows the status strip: last refresh, stored papers, ranking mode and the held-out AUC with its caveat", async () => {
     vi.mocked(feed.getFeedStatus).mockResolvedValue(status({ error: "arxiv cs.LG: HTTP 503" }));
     vi.mocked(feed.listFeed).mockResolvedValue(digest([item()], { quality: { auc: 0.874, positives: 42, held_out: 8 } }));

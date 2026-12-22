@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from services.feed import config, library, model, projects
+from services.feed import collections, config, library, model, projects
 from services.feed.store import FeedStore
 from services.vectorstore import model_config
 
@@ -144,7 +144,40 @@ class UnknownProject(ValueError):
     """The project asked for does not exist, is not visible, or has too few embedded papers."""
 
 
+UnknownCollection = collections.UnknownCollection
+
+
 SORTS = ("score", "library")
+
+
+def _listed() -> list[dict]:
+    """Collections on disk, for the "Rank by" choices when nothing was scored (no candidates in the window)."""
+    try:
+        return collections.available()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _collection_reads(store: FeedStore, X: np.ndarray, chosen: str | None) -> list[collections.Reading]:
+    """One reading per private collection on disk. A collection that cannot be read is skipped with a log
+    line, unless it is the one asked for: then the error goes to the caller."""
+    out = []
+    for info in _listed():
+        try:
+            out.append(collections.read(X, collections.get(info["slug"], store)))
+        except collections.UnknownCollection:
+            continue
+        except collections.CollectionUnavailable as exc:
+            if info["slug"] == chosen:
+                raise
+            log.warning("Feed: collection %s skipped: %s", info["slug"], exc)
+        except Exception:  # noqa: BLE001
+            if info["slug"] == chosen:
+                raise
+            log.exception("Feed: collection %s skipped", info["slug"])
+    if chosen and not any(r.collection.slug == chosen for r in out):
+        collections.get(chosen, store)                       # raises UnknownCollection / CollectionUnavailable
+    return out
 PROJECTS_PER_ITEM = 3
 
 
@@ -163,7 +196,8 @@ def _members(driver, strict: bool) -> list[dict]:
 def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip: int = 0, limit: int = 30,
            include_rated: bool = False, source: str | None = None, now: datetime | None = None,
            with_neighbours: bool = True, only_ids: list[str] | None = None,
-           project: str | None = None, sort: str = "score") -> dict:
+           project: str | None = None, sort: str = "score", collection: str | None = None,
+           members_only: bool = True) -> dict:
     """Ranked candidates for ``user``. With ``only_ids`` (a trending list) the pool is exactly those
     candidates, whatever their date, source or label, and they keep the given order; each still
     gets its score and its nearest library papers.
@@ -172,7 +206,13 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
     user's projects (``projects``, the best three by percentile; ``services/feed/projects.py``).
     ``project`` (id or name) ranks by closeness to that project instead of the classifier score and
     puts it first in each item's ``projects``; ``sort="library"`` ranks by closeness to the whole
-    library. Raises ``UnknownProject``. Papers the user owns are ranked last either way."""
+    library. Raises ``UnknownProject``. Papers the user owns are ranked last either way.
+
+    Every item also carries its reading of each private collection on disk (``collections``,
+    ``services/feed/collections.py``: snippets hit, member or not). ``collection`` (a slug) ranks by that
+    collection's hits and, unless ``members_only`` is false, keeps only the papers that are members; it
+    overrides ``project``, ``sort`` and the user's minimum score. Raises ``UnknownCollection``,
+    ``collections.CollectionUnavailable``."""
     from services.library_lookup import build_index
 
     cfg = store.get_config(user) or config.FeedConfig()
@@ -234,11 +274,19 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
     real = ([lib_ids[i] for i in keep], lib_mat[keep]) if keep else None
     lib_read, reads = projects.read_pool(X, groups, real, owned) if pool else (None, [])
     chosen_read = next((r for r in reads if chosen and r.id == chosen.id), None)
+    coll_reads = _collection_reads(store, X, collection) if pool else []
+    coll_pick = next((r for r in coll_reads if r.collection.slug == collection), None) if collection else None
+    if collection and not pool:
+        collections.get(collection, store)            # unknown or unavailable still says so on an empty window
+    coll_member = coll_pick.member() if coll_pick is not None else None
 
     items = []
     for i, c in enumerate(pool):
         score = None if scores is None else float(scores[i])
-        if only_ids is None and score is not None and cfg.min_score > 0 and score < cfg.min_score:
+        if coll_pick is not None:
+            if members_only and not coll_member[i]:
+                continue
+        elif only_ids is None and score is not None and cfg.min_score > 0 and score < cfg.min_score:
             continue
         items.append((c, score, owned[i], i))
 
@@ -249,6 +297,8 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
 
     if only_ids is not None:
         pass                                                 # keep the list's own order
+    elif coll_pick is not None:
+        items.sort(key=lambda t: (t[2] is not None, *coll_pick.order_key(t[3])))
     elif chosen_read is not None or (sort == "library" and lib_read is not None):
         items.sort(key=lambda t: (t[2] is not None, -closeness(t)))
     elif scores is None:
@@ -279,7 +329,8 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
                     "my_label": labels[c.id][0] if c.id in labels else None,
                     "library_closeness": None if lib_read is None else
                     {"closeness": round(float(lib_read.closeness[i]), 3), "percentile": int(float(lib_read.percentile[i]))},
-                    "projects": [r.at(i, titles) for r in ranked[:PROJECTS_PER_ITEM]]})
+                    "projects": [r.at(i, titles) for r in ranked[:PROJECTS_PER_ITEM]],
+                    "collections": [r.at(i) for r in coll_reads]})
 
     info = {"mode": mode, "positives": n_pos_vec, "quality": m.quality if m else None}
     if only_ids is None:
@@ -287,5 +338,8 @@ def digest(driver, store: FeedStore, user: str, *, days: int | None = None, skip
             _info[user] = info
     return {"mode": mode, "total": total, "days": days, "skip": skip, "limit": limit,
             "positives": n_pos_vec, "quality": info["quality"], "items": out,
-            "project": chosen.id if chosen else None, "sort": "project" if chosen else sort,
+            "project": chosen.id if chosen else None,
+            "sort": "collection" if coll_pick is not None else "project" if chosen else sort,
+            "collection": collection if coll_pick is not None else None,
+            "collections": [r.collection.info() for r in coll_reads] if coll_reads else _listed(),
             "projects": [{"id": g.id, "name": g.name, "n_papers": g.n_papers, "embedded": len(g.ids)} for g in groups]}

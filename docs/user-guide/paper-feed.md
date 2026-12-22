@@ -81,6 +81,24 @@ total; the chips say which of your projects it belongs to. Use **Rank by** above
 keep* (the default, the model above), *Closest to my library*, or *Project: …* for any project with at least three
 papers that have an abstract or summary. Trending papers carry the same chips.
 
+## Private collections
+
+A large project is broadly represented, so "99% close to the project" can still be a loose match. A
+**collection** is the sharper reading: a folder of short texts, one per topic you work on (the abstract of the
+paper you would like to receive, in a few variants), kept on the server and never in the repository. Put the
+texts in `backend/collections/<name>/` as `001_anything.txt`, `002_…` (first line the title, the rest a
+paragraph of about 150 words, which is what the embedding model reads), optionally a `collection.json` with
+`{"name": "My topics", "quantile": 0.97, "min_fraction": 0.5}`. The folder is git-ignored; set
+`COLLECTIONS_DIR` to keep it elsewhere.
+
+Every text is embedded like a paper. A new paper **hits** a text when it is among the closest 3% of everything
+the feed has stored for that text (`quantile`), and it is a **member** of the collection when it hits more than
+half of the texts. Members show a chip such as *My topics 31/50*; **Rank by → Collection: …** lists only the
+members, most hits first. Because the thresholds come from the whole stored feed, the result does not depend on
+the window you picked. `python scripts/collection_report.py <name> --project <project>` (inside the backend
+container) prints how far apart the texts are, the share of the feed that qualifies, and how many papers of a
+library project qualify against the rest of the library. Developer notes: `.specs/026_private_collections.md`.
+
 ## How the ranking works
 
 The method follows Scholar Inbox: Flicke et al., *Scholar Inbox: Personalized Paper Recommendations for

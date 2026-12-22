@@ -26,6 +26,9 @@ os.environ.setdefault("CITATION_COUNTS", "0")
 # backend/data/usage.sqlite.
 import tempfile as _tempfile
 
+# Private feed collections (services/feed/collections.py) live in backend/collections/ on a real
+# instance; tests must never read them.
+os.environ.setdefault("COLLECTIONS_DIR", os.path.join(_tempfile.gettempdir(), f"pm-test-collections-{os.getpid()}"))
 os.environ.setdefault("USAGE_DB_PATH", os.path.join(_tempfile.gettempdir(), f"pm-test-usage-{os.getpid()}.sqlite"))
 
 
