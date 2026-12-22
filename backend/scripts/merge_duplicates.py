@@ -3,12 +3,12 @@
 
 Run inside the backend container (the API need not be up; this talks to Neo4j directly):
 
-    docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py scan
-    docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py merge \\
+    docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py scan
+    docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py merge \\
         --classes pdf_duplicates,library_duplicates,paper_with_stubs            # dry run
-    docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py merge \\
+    docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py merge \\
         --classes pdf_duplicates,library_duplicates,paper_with_stubs --apply
-    docker exec -w /app papermanager-backend-1 python scripts/merge_duplicates.py fix-dois [--apply]
+    docker exec -w /app papermanager-app-1 python scripts/merge_duplicates.py fix-dois [--apply]
 
 Classes (services/duplicate_scan.py): pdf_duplicates (two or more PDFs of one paper),
 library_duplicates (two or more of the user's own entries), paper_with_stubs (one library paper
