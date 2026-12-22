@@ -948,6 +948,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#private-collections" class="md-nav__link">
+    <span class="md-ellipsis">
+      Private collections
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-ranking-works" class="md-nav__link">
     <span class="md-ellipsis">
       How the ranking works
@@ -1594,6 +1603,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#private-collections" class="md-nav__link">
+    <span class="md-ellipsis">
+      Private collections
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-ranking-works" class="md-nav__link">
     <span class="md-ellipsis">
       How the ranking works
@@ -1764,6 +1782,21 @@ is nearest to. A paper you already own is never compared with itself.</p>
 total; the chips say which of your projects it belongs to. Use <strong>Rank by</strong> above the list to sort by it: <em>What I
 keep</em> (the default, the model above), <em>Closest to my library</em>, or <em>Project: …</em> for any project with at least three
 papers that have an abstract or summary. Trending papers carry the same chips.</p>
+<h2 id="private-collections">Private collections<a class="headerlink" href="#private-collections" title="Permanent link">&para;</a></h2>
+<p>A large project is broadly represented, so "99% close to the project" can still be a loose match. A
+<strong>collection</strong> is the sharper reading: a folder of short texts, one per topic you work on (the abstract of the
+paper you would like to receive, in a few variants), kept on the server and never in the repository. Put the
+texts in <code>backend/collections/&lt;name&gt;/</code> as <code>001_anything.txt</code>, <code>002_…</code> (first line the title, the rest a
+paragraph of about 150 words, which is what the embedding model reads), optionally a <code>collection.json</code> with
+<code>{"name": "My topics", "quantile": 0.97, "min_fraction": 0.5}</code>. The folder is git-ignored; set
+<code>COLLECTIONS_DIR</code> to keep it elsewhere.</p>
+<p>Every text is embedded like a paper. A new paper <strong>hits</strong> a text when it is among the closest 3% of everything
+the feed has stored for that text (<code>quantile</code>), and it is a <strong>member</strong> of the collection when it hits more than
+half of the texts. Members show a chip such as <em>My topics 31/50</em>; <strong>Rank by → Collection: …</strong> lists only the
+members, most hits first. Because the thresholds come from the whole stored feed, the result does not depend on
+the window you picked. <code>python scripts/collection_report.py &lt;name&gt; --project &lt;project&gt;</code> (inside the backend
+container) prints how far apart the texts are, the share of the feed that qualifies, and how many papers of a
+library project qualify against the rest of the library. Developer notes: <code>.specs/026_private_collections.md</code>.</p>
 <h2 id="how-the-ranking-works">How the ranking works<a class="headerlink" href="#how-the-ranking-works" title="Permanent link">&para;</a></h2>
 <p>The method follows Scholar Inbox: Flicke et al., <em>Scholar Inbox: Personalized Paper Recommendations for
 Scientists</em> (<a href="https://arxiv.org/abs/2504.08385">arXiv 2504.08385</a>). PaperManager has no connection to that
