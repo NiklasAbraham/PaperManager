@@ -180,6 +180,15 @@ def register(mcp: FastMCP):
         return json.dumps(res, ensure_ascii=False, separators=(",", ":"))
 
     @json_tool(mcp)
+    def openalex_neighbors(seed: str, direction: str = "references", second_seed: str = "",
+                           page: int = 1, limit: int = 25) -> dict:
+        """Discover works citing or cited by a DOI or OpenAlex W id. Supply second_seed
+        to intersect the two bibliographies or citing sets. Returns external records
+        and seed ids for provenance. Use library_lookup to check library membership."""
+        from services.openalex_neighbors import neighbors
+        return neighbors(seed, direction, second_seed, page, limit)
+
+    @json_tool(mcp)
     def library_search(query: str, project: str = "", limit: int = 12) -> dict:
         """Search the whole library for a topic and report WHERE each paper matched:
         title, authors, topics, tags, venue, abstract/summary, the user's notes, PDF
