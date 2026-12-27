@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
+import UploadConfirmModal from "../components/UploadConfirmModal";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -45,6 +46,34 @@ export default function BlogPostDetail() {
   const [loading, setLoading]     = useState(true);
   const [importing, setImporting] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
+
+  const converter = useRef<Window | null>(null);
+  const [pdf, setPdf] = useState<File | null>(null);
+  const paperifyOrigin = new URL(import.meta.env.VITE_PAPERIFY_URL || "https://app.paperify.folaint.de").origin;
+
+  useEffect(() => {
+    function receivePdf(event: MessageEvent) {
+      if (!converter.current || event.source !== converter.current || event.origin !== paperifyOrigin) return;
+      const data = event.data;
+      if (data?.type !== "paperify-pdf" || data.url !== post?.url || !(data.pdf instanceof Blob)) return;
+      setPdf(new File([data.pdf], data.filename || "article.pdf", { type: "application/pdf" }));
+      converter.current = null;
+      window.focus();
+    }
+    window.addEventListener("message", receivePdf);
+    return () => {
+      window.removeEventListener("message", receivePdf);
+      converter.current = null;
+    };
+  }, [post?.url]);
+
+  function openPaperify() {
+    if (!post) return;
+    const url = new URL(paperifyOrigin);
+    url.search = new URLSearchParams({ url: post.url, auto: "1", paperManager: window.location.origin }).toString();
+    converter.current = window.open(url, "_blank");
+    if (!converter.current) window.alert("Allow pop-ups to open Paperify.");
+  }
 
   // Notes
   const [note, setNote]           = useState("");
@@ -243,6 +272,9 @@ export default function BlogPostDetail() {
 
   return (
     <div className="flex flex-col h-full bg-gray-50">
+      {pdf && <UploadConfirmModal file={pdf}
+        meta={{ title: post.title, authors: post.author ? [post.author] : [], metadata_source: "blog" }}
+        onCancel={() => setPdf(null)} onConfirmed={paper => navigate(`/paper/${paper.id}`)} />}
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <div className="bg-white border-b border-gray-200 px-6 py-3 shrink-0">
         <div className="flex items-start justify-between gap-4">
@@ -272,6 +304,9 @@ export default function BlogPostDetail() {
               {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
 
+            <button onClick={openPaperify} className="px-3 py-1.5 text-xs font-medium rounded border border-gray-300 hover:bg-gray-50">
+              Save as paper
+            </button>
             <button onClick={handleImport} disabled={importing}
               className="px-3 py-1.5 text-xs font-medium rounded bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors">
               {importing ? "Importing…" : post.imported ? "Re-import" : "Import"}
