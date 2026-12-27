@@ -67,7 +67,8 @@ def test_tool_definitions_are_tidy_and_within_budget():
     # 19,043 at that commit; upload_status, list_followups and answer_followups (about 3,000 with the longer
     # upload_pdf) raised it to 22,009, hence 22,500. Trim a description before raising this again.
     # feed_for_project and feed_projects (about 800), openalex_neighbors (about 500): 23,700.
-    assert total < 23700, total
+    # openalex_search (about 320): 24,000.
+    assert total < 24000, total
 
 
 def test_parameter_named_title_survives():
