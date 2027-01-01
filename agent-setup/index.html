@@ -1595,7 +1595,8 @@ written for the agent. It tells the agent to:</p>
 <p><code>AI_PROVIDER=auto</code> uses the first configured provider in this order: your own server, then
 Anthropic, then OpenAI. Set <code>AI_PROVIDER</code> or <code>FAST_MODEL</code> to override that choice. If your own
 server fails and an Anthropic key is set, the fast tasks retry on Claude Haiku
-(<code>AI_FALLBACK=false</code> turns that off). The model
+(<code>AI_FALLBACK=false</code> turns that off). Your own server gets one call at a time and
+240 seconds per call; <code>LITELLM_PARALLEL</code> and <code>LITELLM_TIMEOUT</code> change that. The model
 menus in the app show the active model by name, and Claude options appear only for users who
 have a Claude key.</p>
 <p>Two optional features stay off or at their defaults unless you ask for them: the
