@@ -54,6 +54,8 @@ services:
       - LITELLM_ENDPOINT=${LITELLM_ENDPOINT:-}
       - LITELLM_API_KEY=${LITELLM_API_KEY:-}
       - LITELLM_MODEL=${LITELLM_MODEL:-google/gemma-4-26b-a4b-it}
+      - LITELLM_PARALLEL=${LITELLM_PARALLEL:-1}
+      - LITELLM_TIMEOUT=${LITELLM_TIMEOUT:-240}
       # Empty = embeddings disabled (proxy has no working embedding model).
       - LITELLM_EMBED_MODEL=${LITELLM_EMBED_MODEL:-}
       - INKLING_ENABLED=${INKLING_ENABLED:-false}

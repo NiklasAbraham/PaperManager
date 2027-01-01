@@ -40,7 +40,8 @@ Every answer is stored in `.env`, and the app reads it at startup:
 `AI_PROVIDER=auto` uses the first configured provider in this order: your own server, then
 Anthropic, then OpenAI. Set `AI_PROVIDER` or `FAST_MODEL` to override that choice. If your own
 server fails and an Anthropic key is set, the fast tasks retry on Claude Haiku
-(`AI_FALLBACK=false` turns that off). The model
+(`AI_FALLBACK=false` turns that off). Your own server gets one call at a time and
+240 seconds per call; `LITELLM_PARALLEL` and `LITELLM_TIMEOUT` change that. The model
 menus in the app show the active model by name, and Claude options appear only for users who
 have a Claude key.
 

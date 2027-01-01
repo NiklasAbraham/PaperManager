@@ -63,6 +63,10 @@ For your own model on the fast tasks, point LiteLLM at any OpenAI-compatible API
 `LITELLM_ENDPOINT=https://openrouter.ai/api/v1`, `LITELLM_API_KEY=<openrouter key>`,
 `LITELLM_MODEL=google/gemma-3-27b-it`.
 
+The app sends one call at a time to that server and waits up to 240 seconds for the answer, because a model
+on a single GPU usually answers one call after the other. A hosted API such as OpenRouter takes many calls at once:
+set `LITELLM_PARALLEL=8` there, and imports run faster. `LITELLM_TIMEOUT` changes the 240 seconds.
+
 Leave `CLAUDE_CODE_USERS` and `CLAUDE_CODE_OAUTH_TOKEN` empty. That feature runs chats on the
 server owner's personal Claude subscription, and only the owner may use it. If you have your own
 Claude Pro/Max plan and want it for yourself, set `CLAUDE_CODE_USERS=<your login name>`. Then put
