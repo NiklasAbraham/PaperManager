@@ -7,8 +7,7 @@ import re
 import threading
 from typing import Any
 
-import httpx
-from openai import OpenAI
+from openai import OpenAI, Timeout
 
 from config import settings
 
@@ -100,7 +99,7 @@ def get_litellm_client(provider: str | None = None) -> OpenAI:
     if not endpoint.endswith("/v1"):
         endpoint = f"{endpoint}/v1"
     # No SDK retries: the proxy does not drop a call whose caller has gone, so each retry would be one more dead call in the model's line.
-    return OpenAI(base_url=endpoint, api_key=api_key, max_retries=0, timeout=httpx.Timeout(settings.litellm_timeout, connect=10.0))
+    return OpenAI(base_url=endpoint, api_key=api_key, max_retries=0, timeout=Timeout(settings.litellm_timeout, connect=10.0))
 
 
 # Threads wait here for their turn, before the call is sent and its timeout starts.

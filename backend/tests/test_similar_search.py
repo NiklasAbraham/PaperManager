@@ -134,7 +134,7 @@ def test_both_merges_library_and_feed_by_score(drv, feed, monkeypatch):
     only_lib = search(drv, scope="library", k=5)
     assert {h["source"] for h in only_lib["hits"]} == {"library"}
     f = next(h for h in res["hits"] if h["source"] == "feed")
-    assert f["url"].startswith("https://example.invalid/") and f["feed_source"] == "arxiv" and f["year"] == NOW.year
+    assert f["url"].startswith("https://example.invalid/") and f["feed_source"] == "arxiv" and f["year"] == (NOW - timedelta(days=1)).year
     assert f["authors"] == ["Bo Sample"] and f["snippet"] == "Candidate abstract." and f["categories"] == ["cs.LG"]
 
 
