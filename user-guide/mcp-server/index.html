@@ -1009,6 +1009,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#full-text-without-a-pdf" class="md-nav__link">
+    <span class="md-ellipsis">
+      Full text without a PDF
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#example-interactions" class="md-nav__link">
     <span class="md-ellipsis">
       Example Interactions
@@ -1597,6 +1606,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#full-text-without-a-pdf" class="md-nav__link">
+    <span class="md-ellipsis">
+      Full text without a PDF
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#example-interactions" class="md-nav__link">
     <span class="md-ellipsis">
       Example Interactions
@@ -1760,6 +1778,18 @@
 <td>Create a new project</td>
 </tr>
 <tr>
+<td><code>openalex_search</code></td>
+<td>Keyword search over <a href="https://openalex.org/">OpenAlex</a> for papers you may not have yet; marks the ones already in the library, adds nothing</td>
+</tr>
+<tr>
+<td><code>openalex_neighbors</code></td>
+<td>Papers citing, or cited by, a DOI or OpenAlex id; give a second one to get what the two share</td>
+</tr>
+<tr>
+<td><code>europepmc_full_text</code></td>
+<td>Full text from Europe PMC for papers that have no PDF (see below). Up to 20 at a time; <code>dry_run</code> only reports</td>
+</tr>
+<tr>
 <td><code>upload_pdf</code></td>
 <td>Add a paper with its PDF (local path, URL, arXiv id or DOI). Returns at once with a <code>job_id</code>; the ingest runs in the background</td>
 </tr>
@@ -1821,6 +1851,22 @@
 </tr>
 </tbody>
 </table>
+<hr />
+<h2 id="full-text-without-a-pdf">Full text without a PDF<a class="headerlink" href="#full-text-without-a-pdf" title="Permanent link">&para;</a></h2>
+<p>Many papers enter the library as a reference only, without a PDF. For open-access life-science
+articles and preprints, <a href="https://europepmc.org/">Europe PMC</a> serves the full text, and
+<code>europepmc_full_text(paper_ids=[...])</code> stores it on the paper. Search, <code>read_paper_text</code> and
+<code>find_in_paper</code> then work on it as on a PDF's text.</p>
+<ul>
+<li>Only papers with a DOI, no stored text and no PDF are filled; nothing is ever overwritten.</li>
+<li>The record must be open access and carry the same title as the library's paper.</li>
+<li>The paper remembers the source: <code>text_source</code>, <code>text_source_id</code>, <code>text_license</code>,
+  <code>text_fetched_at</code>. Uploading the PDF later replaces the text and removes these.</li>
+<li>There are no figures and no page numbers, so figure extraction and PDF highlights still need
+  the PDF.</li>
+</ul>
+<p>Ask Claude with <code>dry_run=true</code> first to see which papers can be filled. Most cannot: outside
+open-access life sciences there is nothing to fetch.</p>
 <hr />
 <h2 id="example-interactions">Example Interactions<a class="headerlink" href="#example-interactions" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>You: add a note to the Attention is All You Need paper saying
