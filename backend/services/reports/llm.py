@@ -146,7 +146,7 @@ def _anthropic_client(model: str):
 
 def _inkling_complete(messages: list[dict], max_tokens: int, json_mode: bool) -> str:
     """One Inkling call, tried again when the server does not answer in time or drops the connection.
-    The GPU server stops a generation whose caller has gone, so an abandoned attempt does not hold its slot."""
+    An abandoned attempt stays in line behind the proxy until the server's harness refuses it (after 10 min), so there is no short timeout here."""
     import time
 
     import openai
@@ -160,9 +160,9 @@ def _inkling_complete(messages: list[dict], max_tokens: int, json_mode: bool) ->
                 messages, model=settings.inkling_model, provider="litellm", fallback=False, json_mode=json_mode,
                 max_tokens=max_tokens, timeout=settings.inkling_timeout, max_retries=0,
             )
-        except (openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError, openai.RateLimitError) as exc:
-            # No answer in time, a dropped connection, or the proxy's 500 / 429 (the GPU server restarting, its slot busy)
-            if n == attempts:
+        except (openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError, openai.RateLimitError, openai.BadRequestError) as exc:
+            # No answer in time, a dropped connection, the proxy's 500 / 429 (the GPU server restarting), or the 400 "The model is busy" of its queue
+            if n == attempts or (isinstance(exc, openai.BadRequestError) and "model is busy" not in str(exc)):
                 raise
             wait = min(60.0, settings.inkling_backoff * n)
             log.warning("Inkling did not answer (%s), attempt %d of %d, again in %.0f s", type(exc).__name__, n, attempts, wait)

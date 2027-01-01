@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from typing import Any
 
+import httpx
 from openai import OpenAI
 
 from config import settings
@@ -97,8 +99,20 @@ def get_litellm_client(provider: str | None = None) -> OpenAI:
         raise ValueError("LITELLM_ENDPOINT is required.")
     if not endpoint.endswith("/v1"):
         endpoint = f"{endpoint}/v1"
-    # Set timeout to prevent hanging on slow/busy LiteLLM proxy
-    return OpenAI(base_url=endpoint, api_key=api_key, timeout=20.0)
+    # No SDK retries: the proxy does not drop a call whose caller has gone, so each retry would be one more dead call in the model's line.
+    return OpenAI(base_url=endpoint, api_key=api_key, max_retries=0, timeout=httpx.Timeout(settings.litellm_timeout, connect=10.0))
+
+
+# Threads wait here for their turn, before the call is sent and its timeout starts.
+_turn = threading.BoundedSemaphore(max(1, settings.litellm_parallel))
+
+
+def create_completion(client: OpenAI, provider: str | None = None, **kwargs: Any):
+    """``client.chat.completions.create``; on the LiteLLM proxy at most ``litellm_parallel`` at once."""
+    if (provider or fast_provider()) != "litellm":
+        return client.chat.completions.create(**kwargs)
+    with _turn:
+        return client.chat.completions.create(**kwargs)
 
 
 def resolve_chat_model(model: str | None) -> str:
@@ -174,8 +188,8 @@ def chat_completion(
 ) -> str:
     """Run a chat completion and return the assistant message text.
 
-    ``timeout`` overrides the client's 20 s default for long generations;
-    ``max_retries`` overrides the SDK's automatic retries (2 by default);
+    ``timeout`` overrides the client's default (``litellm_timeout``);
+    ``max_retries`` overrides the SDK's automatic retries (none on the proxy, 2 elsewhere);
     ``provider`` forces a provider instead of the configured one, and ``fallback=False`` keeps a
     failed LiteLLM call from being retried on Anthropic (a model chosen by name must not change).
     """
@@ -208,7 +222,7 @@ def chat_completion(
             # reasoning, so the cap only goes to the proxy.
             if max_tokens is not None and provider != "openai":
                 kwargs["max_tokens"] = max_tokens
-            response = client.chat.completions.create(**kwargs)
+            response = create_completion(client, provider, **kwargs)
             content = (response.choices[0].message.content or "").strip()
     except Exception as exc:
         log.error("LiteLLM ✗ chat_completion FAILED after %.2fs | model=%s | %s: %s",

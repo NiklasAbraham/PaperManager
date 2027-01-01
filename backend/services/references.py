@@ -46,7 +46,7 @@ _S2_RETRY_DELAYS = (1.5, 3.0, 6.0, 12.0)
 # LLM chunking: small enough that one chunk's JSON comes back well inside the timeout.
 _AI_CHUNK_CHARS = 6000
 _AI_MAX_SECTION_CHARS = 120_000
-_AI_TIMEOUT = 120.0
+_AI_TIMEOUT = 240.0           # one chunk writes up to 5,000 tokens, over a minute, and may wait for somebody else's call first
 _AI_WORKERS = 4
 # A Claude endpoint that drops packets (Claude Work's proxy outside its network)
 # makes every connect wait for the full timeout once per resolved IP and retry;

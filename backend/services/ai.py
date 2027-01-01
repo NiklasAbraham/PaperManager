@@ -14,6 +14,7 @@ from services.litellm_client import (
     WEB_SEARCH_TOOL_OPENAI,
     chat_completion,
     fast_provider,
+    create_completion,
     get_litellm_client,
     parse_tool_args,
     resolve_chat_model,
@@ -263,7 +264,8 @@ def chat_with_paper_litellm(
     last_content = ""
     for _ in range(max_iterations):
         try:
-            response = client.chat.completions.create(
+            response = create_completion(
+                client,
                 model=model,
                 messages=messages,
                 tools=[WEB_SEARCH_TOOL_OPENAI],

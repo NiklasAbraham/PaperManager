@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     litellm_endpoint: str = ""
     litellm_api_key: str = ""
     litellm_model: str = "google/gemma-4-26b-a4b-it"
+    # The model behind the proxy answers one call at a time, and the proxy keeps a call in line after its caller has given up.
+    # So: one call at a time, patience, and no second attempt on top of a waiting first one (31 Dec 2026: 20 s and two retries
+    # filled the line with dead calls, 827 of 830 tasks went to the paid fallback and other users of the model waited 100 min).
+    litellm_timeout: float = 240.0  # seconds for one call, its wait at the server included
+    litellm_parallel: int = 1       # calls at once from this process; with two, the second spends its timeout waiting for the first
     # Empty = embeddings disabled. The proxy currently exposes no embedding
     # model (nomic-embed-text 404s), so calling it just wastes ~1s per upload
     # and logs an error. Set to a valid model id to re-enable.

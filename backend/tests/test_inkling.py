@@ -172,3 +172,23 @@ async def test_state_is_visible_to_everybody_but_only_an_admin_can_switch(flags)
         assert models()["inkling"]["available"] is False
         r = (await c.put("/system/inkling", json={"enabled": None})).json()
         assert r["enabled"] is True and r["override"] is None
+
+
+@pytest.mark.parametrize("message, tries", [("The model is busy: more than 40 calls are waiting.", 3), ("'messages' is required", 1)])
+def test_a_busy_refusal_is_tried_again_other_bad_requests_are_not(monkeypatch, message, tries):
+    import httpx
+    import openai
+
+    calls = []
+
+    def refuse(*a, **kw):
+        calls.append(1)
+        response = httpx.Response(400, request=httpx.Request("POST", "https://proxy"))
+        raise openai.BadRequestError(message, response=response, body=None)
+
+    monkeypatch.setattr("services.litellm_client.chat_completion", refuse)
+    monkeypatch.setattr(settings, "inkling_attempts", 3)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    with pytest.raises(openai.BadRequestError):
+        llm._inkling_complete([{"role": "user", "content": "x"}], 10, False)
+    assert len(calls) == tries
