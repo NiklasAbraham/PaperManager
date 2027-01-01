@@ -354,12 +354,10 @@ def register(mcp: FastMCP):
         """The user's PDF highlight comments that are questions or requests to you
         ("explain walk-jump to me", "did they try other sigma?", "get me this paper"),
         newest first, with `answered` true/false. Call it at the start of a session on a
-        paper or project to see what is waiting; answer them, then call answer_followups.
+        paper or project; answer them, then call answer_followups.
 
-        Heuristic (deliberately simple): a comment is a follow-up when it contains "?" or
-        one of the cue words/phrases explain, get, need, find, check, add, give me, please,
-        what, why, how, is it, did they, slides (plus show me, tell me, look up, summarise,
-        compare, derive, clarify) as whole words. Descriptive tags ("THESIS key sentences")
+        A comment counts when it has "?" or a request word (explain, get, find, check, add,
+        why, how, slides, …) as a whole word; descriptive tags ("THESIS key sentences")
         are not. `answered` = the paper's note holds a `<!-- followup:<annotation_id> -->`
         marker written by answer_followups. Restrict by `paper_id` or `project` (name or id)."""
         vis, vis_params = paper_visibility_clause("p")

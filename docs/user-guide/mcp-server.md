@@ -62,6 +62,9 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 | `get_person_papers` | Papers associated with a person |
 | `add_person` | Create a person node |
 | `create_project` | Create a new project |
+| `openalex_search` | Keyword search over [OpenAlex](https://openalex.org/) for papers you may not have yet; marks the ones already in the library, adds nothing |
+| `openalex_neighbors` | Papers citing, or cited by, a DOI or OpenAlex id; give a second one to get what the two share |
+| `europepmc_full_text` | Full text from Europe PMC for papers that have no PDF (see below). Up to 20 at a time; `dry_run` only reports |
 | `upload_pdf` | Add a paper with its PDF (local path, URL, arXiv id or DOI). Returns at once with a `job_id`; the ingest runs in the background |
 | `upload_status` | Status of upload jobs (`job_ids`, or `recent=N`): queued / running / done / failed, `paper_id`, `url`, `has_text`, `error`, elapsed seconds |
 | `find_duplicates` | Duplicate groups, each with the paper to keep |
@@ -77,6 +80,25 @@ Ask Claude: *"Can you list my recent papers?"* — Claude should call `search_pa
 | `conference_institution` | One institution at a conference: rank, counts, area mix, collaborators, papers |
 | `conference_search_papers` | Papers across all loaded conferences by title words (typos tolerated), then by meaning |
 | `conference_search_author` | An author across all loaded conferences: papers per conference with their institution on each, possible namesakes |
+
+---
+
+## Full text without a PDF
+
+Many papers enter the library as a reference only, without a PDF. For open-access life-science
+articles and preprints, [Europe PMC](https://europepmc.org/) serves the full text, and
+`europepmc_full_text(paper_ids=[...])` stores it on the paper. Search, `read_paper_text` and
+`find_in_paper` then work on it as on a PDF's text.
+
+- Only papers with a DOI, no stored text and no PDF are filled; nothing is ever overwritten.
+- The record must be open access and carry the same title as the library's paper.
+- The paper remembers the source: `text_source`, `text_source_id`, `text_license`,
+  `text_fetched_at`. Uploading the PDF later replaces the text and removes these.
+- There are no figures and no page numbers, so figure extraction and PDF highlights still need
+  the PDF.
+
+Ask Claude with `dry_run=true` first to see which papers can be filled. Most cannot: outside
+open-access life sciences there is nothing to fetch.
 
 ---
 

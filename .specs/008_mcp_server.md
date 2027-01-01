@@ -62,6 +62,21 @@ conversation. Results stay under ~31 KB: Claude Code moves larger MCP results in
 A paper note is the user's own text followed by chat answers the frontend saved below it
 (`---` / `**Claude (date):**`); the library tools return the two separately.
 
+### Outside the library, and full text without a PDF
+
+| Tool | Description |
+|---|---|
+| `openalex_search` | Keyword search over OpenAlex (`tools/openalex_tools.py`, `services/openalex_search.py`), best match first, `year` as `2024` or `2020-2024`, `limit` 1 to 50. Per work: title, up to 8 authors with `author_count`, year, DOI, OpenAlex id, citations, open-access URL, `in_library` (with the paper's id and `url` when held). Adds nothing |
+| `openalex_neighbors` | Works citing (`direction="citing"`) or cited by (`"references"`, default) a DOI or OpenAlex W id, paged (`limit` 1 to 100); `second_seed` intersects the two sets (`services/openalex_neighbors.py`). External records only: check membership with `library_lookup` |
+| `europepmc_full_text` | Full text for up to 20 papers that have **neither stored text nor a PDF** (`tools/europepmc_tools.py`, `services/europepmc_text.py`). By DOI, open-access records only, title checked against the library's. The JATS XML becomes plain text in `raw_text`, with `text_source="europepmc"`, `text_source_id`, `text_license`, `text_fetched_at`; `updated_at` is not touched. Per paper a `status`: `added`, `would_add` (`dry_run`), `has_text`, `has_pdf`, `no_doi`, `not_found`, `not_open`, `title_mismatch`, `no_body`, `changed`, `missing`, `error`. No key, no model call |
+
+Europe PMC text never replaces text that is there. A PDF uploaded later replaces it and removes
+the four `text_*` properties (`services/stored_text.PROVENANCE`; `routers/papers.py`), and a
+merge carries them only together with the text they describe (`services/paper_merge.py`).
+Figures and page numbers do not exist for such a paper, so PDF highlights and figure tools stay
+unavailable. Coverage on a random sample of 40 papers without text or PDF (1 January 2027): 6
+could be filled.
+
 ### Paper Interaction
 
 | Tool | Description |

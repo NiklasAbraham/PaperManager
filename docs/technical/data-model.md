@@ -20,7 +20,11 @@ The central entity. Every ingested paper, book, or lecture deck is a `Paper` nod
 | `abstract_source` | string | Set only by the [abstract backfill](../user-guide/abstract-backfill.md): `openalex`, `semanticscholar`, `arxiv` or `crossref`; removed again by its undo |
 | `abstract_fetched_at` | string | ISO UTC time of that backfill write (`updated_at` is not touched) |
 | `summary` | string | AI-generated summary (Claude Opus) |
-| `raw_text` | string | Full extracted PDF text (stripped from API responses) |
+| `raw_text` | string | Full text, extracted from the PDF, or from Europe PMC for a paper without one (stripped from API responses) |
+| `text_source` | string | `europepmc` when `raw_text` came from Europe PMC; absent for a PDF's text |
+| `text_source_id` | string | PMC id or preprint id the text was read from |
+| `text_license` | string | Licence Europe PMC states for that record (may be empty) |
+| `text_fetched_at` | string | ISO UTC time of that write (`updated_at` is not touched) |
 | `drive_file_id` | string | Google Drive file ID for the PDF |
 | `citation_count` | integer | Times cited, from OpenAlex or Semantic Scholar ([citation counts](../user-guide/citation-counts.md)) |
 | `citation_count_source` | string | `openalex` or `semanticscholar` |

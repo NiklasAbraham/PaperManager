@@ -14,6 +14,9 @@ from fastapi import HTTPException
 
 log = logging.getLogger(__name__)
 
+# Set beside raw_text when the text did not come from the PDF (services/europepmc_text.py).
+PROVENANCE = ("text_source", "text_source_id", "text_license", "text_fetched_at")
+
 NO_TEXT_DETAIL = "No extracted text stored for this paper — upload the PDF first"
 NO_TEXT_IN_PDF_DETAIL = (
     "The stored PDF has no extractable text (a scan without a text layer?) — "

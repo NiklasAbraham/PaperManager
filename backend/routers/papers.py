@@ -25,7 +25,7 @@ from db.queries.references import create_or_link_reference, get_references, get_
 from db.queries.figures import list_figures, delete_figures_for_paper
 from services.note_parser import parse_mentions
 from services.pdf_parser import extract_metadata
-from services.stored_text import paper_text, require_paper_text
+from services.stored_text import PROVENANCE, paper_text, require_paper_text
 from services.metadata_from_url import resolve_url
 from services.metadata_lookup import get_related_papers
 from services.drive import upload_pdf, get_file_url, delete_file, download_pdf
@@ -326,7 +326,8 @@ def upload(
             "drive_file_id": drive_file_id,
             "citation_count": meta.get("citation_count") if meta.get("citation_count") is not None else existing.get("citation_count"),
             "metadata_source": meta.get("metadata_source", existing.get("metadata_source") or "heuristic"),
-            "raw_text": raw_text,
+            "raw_text": raw_text or existing.get("raw_text") or "",
+            **({k: None for k in PROVENANCE} if raw_text else {}),
             "venue": meta.get("venue") or existing.get("venue"),
             "document_type": document_type or existing.get("document_type"),
             "published_date": published_date or existing.get("published_date"),

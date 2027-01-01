@@ -29,6 +29,8 @@ from datetime import datetime, timezone
 
 from neo4j import Driver
 
+from services.stored_text import PROVENANCE
+
 log = logging.getLogger(__name__)
 
 OWNED_CHILDREN = {"HAS_CLAIM": "Claim", "HAS_FIGURE": "Figure", "HAS_TABLE": "Table", "HAS_CHAPTER": "Chapter"}
@@ -92,6 +94,11 @@ def _merge_one(tx, keep_id: str, remove_id: str, report: MergeReport) -> None:
         for k in ("raw_text", "summary", "metadata_source"):
             if not _empty(rem.get(k)):
                 fill[k] = rem[k]
+    # where the text came from travels with the text (services/europepmc_text.py)
+    for k in PROVENANCE:
+        fill.pop(k, None)
+        if "raw_text" in fill and (rem.get(k) is not None or keep.get(k) is not None):
+            fill[k] = rem.get(k)
     kt, rt = _norm(keep.get("title")), _norm(rem.get("title"))
     if kt and rt.startswith(kt) and len(rt) > len(kt) + 3:
         fill["title"] = rem["title"]
